@@ -1,0 +1,4 @@
+Go 1.26.11 installed at /usr/local/go (PATH via /etc/profile.d/go.sh).
+Baseline 2026-12-02:
+- go build ./backend/... : fails only on TDrive/backend/nativeplayer (needs pkg-config/cgo libs; desktop-only, not a dependency of backend/core).
+- go test ./backend/galleryimage ./backend/services/read ./backend/projection : ok
