@@ -1,0 +1,117 @@
+name: Flutter fork build
+
+# Manual build of the Flutter gallery app (app ID com.jeetraj.tdrive.flutter).
+# Not yet run: written for review, trigger only after the owner approves.
+# Signed with the fork's own key from repository secrets.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Build signed Flutter APK
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Go tests (bridge)
+        run: go test -race ./backend/mobilebridge/... ./cmd/tdrive-bridge/...
+
+      - name: Flutter analyze and test
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Contract fixtures are in sync with Go goldens
+        run: |
+          set -euo pipefail
+          for f in backend/mobilebridge/testdata/*.json; do
+            cmp "$f" "flutter_app/test/fixtures/$(basename "$f")"
+          done
+
+      - name: Build libtdrive_bridge.so (arm64)
+        env:
+          CGO_ENABLED: "1"
+          GOOS: android
+          GOARCH: arm64
+        run: |
+          set -euo pipefail
+          NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          test -d "$NDK_ROOT"
+          export CC="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          test -x "$CC"
+          out=flutter_app/android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$out"
+          go build -buildmode=c-shared -trimpath -buildvcs=false -ldflags="-w -s" \
+            -o "$out/libtdrive_bridge.so" ./backend/mobilebridge/cshared
+          rm -f "$out/libtdrive_bridge.h"
+          test -s "$out/libtdrive_bridge.so"
+
+      - name: Build signed release APK
+        working-directory: flutter_app
+        env:
+          TDRIVE_ANDROID_KEYSTORE_BASE64: ${{ secrets.TDRIVE_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TDRIVE_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.TDRIVE_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.TDRIVE_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in TDRIVE_ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing signing secret: $name" >&2
+              exit 1
+            fi
+          done
+          keystore="$RUNNER_TEMP/fork.keystore"
+          umask 077
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$TDRIVE_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          export ANDROID_KEYSTORE_FILE="$keystore"
+          flutter build apk --release --target-platform android-arm64
+
+      - name: Verify package, signer and native library
+        run: |
+          set -euo pipefail
+          apk=flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          test -s "$apk"
+          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          certs="$("$tools_dir/apksigner" verify --verbose --print-certs "$apk")"
+          if [[ "$certs" == *"CN=Android Debug"* ]]; then echo "APK is debug-signed" >&2; exit 1; fi
+          printf '%s\n' "$certs" | grep -E 'Verified using|SHA-256 digest' | head -5
+          package="$("$tools_dir/aapt" dump badging "$apk" | sed -n '1p')"
+          echo "$package"
+          [[ "$package" == *"name='com.jeetraj.tdrive.flutter'"* ]] || { echo "unexpected package id" >&2; exit 1; }
+          unzip -Z1 "$apk" | grep -Fxq 'lib/arm64-v8a/libtdrive_bridge.so'
+
+      - name: Upload APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: tdrive-flutter-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
