@@ -67,6 +67,18 @@ Shadman delegated the choice; A is Cody's call.
    debug-signed. Reuse existing action SHA pins. Keystore reused from the fork's secrets (needs Shadman's ok).
 7. Record in `flutter_app/README.md`: framework choice (Flutter, chosen by Shadman).
 
+## Calls added after builder review (Cody's, marked as such)
+- Auth: the blocking `auth.StartLogin` callback loop (WaitCode, WaitPassword) is wrapped in a Go login session
+  object held by the bridge. HTTP exposes discrete steps (`POST /auth/phone`, `/auth/code`, `/auth/password`,
+  `GET /auth/status`); each step feeds a channel the blocked loop waits on, with a timeout and cancel.
+- Video handover: the bridge mints a per-stream unguessable path (`/stream/<random>`), valid for one open
+  media item and revoked on close. ExoPlayer receives that URL only; no bearer header or token is passed to the
+  player. Range requests are served by the existing media service; no second auth scheme.
+- Lifecycle: the engine and bridge live for the Android process, started from the Application/first Flutter
+  engine attach, never from an Activity. Stop is best-effort on `onTrimMemory`/terminate; the OS-held process
+  lock (`backend.lock.guard`) releases on process death, so cold start after a kill is safe. Only the bridge
+  owns the engine, so SQLite is accessed by the one existing engine owner (no second connection graph).
+
 ## Phases
 - P0 Bridge spike: Go server with status + timeline summary, runnable on the VPS as a desktop binary; Flutter
   skeleton that renders the timeline from recorded JSON.
