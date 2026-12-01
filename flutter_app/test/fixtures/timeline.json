@@ -1,0 +1,26 @@
+{
+  "channel_id": 1152921504606846976,
+  "generation": "gen-1",
+  "total_count": 3,
+  "page_size": 100,
+  "buckets": [
+    {
+      "key": "2026-11",
+      "start_index": 0,
+      "count": 2,
+      "upload_time": 1793491200
+    },
+    {
+      "key": "2026-10",
+      "start_index": 2,
+      "count": 1,
+      "upload_time": 1790812800
+    }
+  ],
+  "anchors": [
+    {
+      "start_index": 0,
+      "cursor": "c0"
+    }
+  ]
+}

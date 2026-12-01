@@ -1,0 +1,41 @@
+{
+  "generation": "gen-1",
+  "start_index": 0,
+  "anchor_offset": 0,
+  "items": [
+    {
+      "name": "a.jpg",
+      "size": 1001,
+      "msg_id": 9007199254740993,
+      "parent_id": "",
+      "upload_time": 1793491200,
+      "uploader_id": 777,
+      "content_msg_id": 9007199254740993,
+      "content_hash": "h1",
+      "revision": 1
+    },
+    {
+      "name": "b.mp4",
+      "size": 1002,
+      "msg_id": 9007199254740992,
+      "parent_id": "",
+      "upload_time": 1793404800,
+      "uploader_id": 777,
+      "content_msg_id": 9007199254740992,
+      "content_hash": "h2",
+      "revision": 1
+    },
+    {
+      "name": "c.png",
+      "size": 1003,
+      "msg_id": 42,
+      "parent_id": "",
+      "upload_time": 1790812800,
+      "uploader_id": 777,
+      "content_msg_id": 42,
+      "content_hash": "h3",
+      "revision": 1
+    }
+  ],
+  "next_cursor": ""
+}
