@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -75,5 +76,57 @@ func TestStartEngineRequiresDirs(t *testing.T) {
 	}
 	if _, _, err := StartEngine("d", "", nil); err == nil {
 		t.Fatal("want error for empty cache dir")
+	}
+}
+
+type authFake struct {
+	fakeEngine
+	tr *LoginTracker
+}
+
+func (a *authFake) Auth() AuthBackend      { return &fakeAuthRoute{} }
+func (a *authFake) Tracker() *LoginTracker { return a.tr }
+func (a *authFake) Drives() DriveBackend   { return &fakeDriveRoute{} }
+
+type fakeAuthRoute struct{}
+
+func (*fakeAuthRoute) SystemStatus() string                     { return "NEEDS_SETUP" }
+func (*fakeAuthRoute) SaveSetup(int, string) string             { return "Success" }
+func (*fakeAuthRoute) StartLogin(context.Context, string) error { return nil }
+func (*fakeAuthRoute) SubmitCode(string)                        {}
+func (*fakeAuthRoute) SubmitPassword(string)                    {}
+func (*fakeAuthRoute) IsLoggedIn(context.Context) bool          { return false }
+
+type fakeDriveRoute struct{}
+
+func (*fakeDriveRoute) Prepare(context.Context) (DriveState, error) {
+	return DriveState{Status: "selection_required"}, nil
+}
+func (*fakeDriveRoute) Discover(context.Context) ([]DriveCandidate, error) { return nil, nil }
+func (*fakeDriveRoute) Select(context.Context, int64) error                { return nil }
+func (*fakeDriveRoute) Create(context.Context) error                       { return nil }
+func (*fakeDriveRoute) ListChannels() ([]DriveInfo, error)                 { return nil, nil }
+func (*fakeDriveRoute) SetActive(int64) error                              { return nil }
+
+func TestStartEngineMountsAuthAndDrives(t *testing.T) {
+	defer StopEngine()
+	fe := &authFake{tr: NewLoginTracker()}
+	b, inf, err := StartEngine("d", "c", func(context.Context, string, string) (Engine, error) { return fe, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"/v1/auth/status":       `"setup":"needs_setup"`,
+		"/v1/drives/personal":   `"selection_required"`,
+		"/v1/drives":            `"drives":[]`,
+		"/v1/drives/candidates": `"candidates":[]`,
+	} {
+		code, body := get(t, inf, b.Addr(), path, inf.Token)
+		if code != 200 || !strings.Contains(body, want) {
+			t.Fatalf("%s: %d %s", path, code, body)
+		}
+		if code, _ := get(t, inf, b.Addr(), path, "wrong"); code != 401 {
+			t.Fatalf("%s without token: %d", path, code)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"sync"
 
@@ -24,15 +25,70 @@ type Engine interface {
 // EngineFactory builds the engine after the data and cache dirs are set.
 type EngineFactory func(ctx context.Context, dataDir, cacheDir string) (Engine, error)
 
-type nopSink struct{}
-
-func (nopSink) Emit(string, ...any) {}
+// authProvider is implemented by engines that can sign in and pick drives.
+// Engines without it (test fakes) only serve the gallery routes.
+type authProvider interface {
+	Auth() AuthBackend
+	Tracker() *LoginTracker
+	Drives() DriveBackend
+}
 
 type coreEngine struct {
 	*core.Engine
 	GalleryReader
-	lock *processlock.Lock
+	lock    *processlock.Lock
+	tracker *LoginTracker
 }
+
+func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
+func (c *coreEngine) Tracker() *LoginTracker { return c.tracker }
+func (c *coreEngine) Drives() DriveBackend   { return coreDrives{c.Engine} }
+
+// coreDrives adapts the engine's personal-drive and channel services.
+type coreDrives struct{ e *core.Engine }
+
+func (d coreDrives) Prepare(ctx context.Context) (DriveState, error) {
+	st, err := d.e.PersonalDriveService().Prepare(ctx)
+	if err != nil {
+		return DriveState{}, err
+	}
+	return DriveState{Status: st.Status, ActiveChannelID: st.ChannelID}, nil
+}
+
+func (d coreDrives) Discover(ctx context.Context) ([]DriveCandidate, error) {
+	cs, err := d.e.PersonalDriveService().Discover(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DriveCandidate, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, DriveCandidate{ID: c.ID, Title: c.Title, CreatedAt: c.CreatedAt, HasActivity: c.HasActivity, Recommended: c.Recommended})
+	}
+	return out, nil
+}
+
+func (d coreDrives) Select(ctx context.Context, id int64) error {
+	return d.e.PersonalDriveService().Select(ctx, id)
+}
+
+func (d coreDrives) Create(ctx context.Context) error {
+	return d.e.PersonalDriveService().Create(ctx)
+}
+
+func (d coreDrives) ListChannels() ([]DriveInfo, error) {
+	chs, err := d.e.ChannelService().ListChannels()
+	if err != nil {
+		return nil, err
+	}
+	active := d.e.ActiveChannelID()
+	out := make([]DriveInfo, 0, len(chs))
+	for _, c := range chs {
+		out = append(out, DriveInfo{ID: c.ChannelID, Title: c.Title, Kind: c.Kind, IsActive: c.ChannelID == active})
+	}
+	return out, nil
+}
+
+func (d coreDrives) SetActive(id int64) error { return d.e.SetActiveChannel(id) }
 
 func (c *coreEngine) ActiveChannelID() int64 { return c.Engine.ActiveChannelID() }
 
@@ -52,8 +108,9 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 	if err != nil {
 		return nil, fmt.Errorf("acquire backend lock: %w", err)
 	}
+	tracker := NewLoginTracker()
 	eng, err := core.New(ctx, core.Config{
-		Events: nopSink{},
+		Events: tracker,
 		Warnf:  func(string, ...any) {},
 		Thumbs: thumbnail.NewCache(filepath.Join(cacheDir, "thumbs"), 256<<20),
 	})
@@ -61,7 +118,7 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 		_ = lock.Release()
 		return nil, err
 	}
-	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock}, nil
+	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker}, nil
 }
 
 var (
@@ -94,7 +151,14 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 	if err != nil {
 		return nil, Info{}, err
 	}
-	b := New(NewGalleryMux(eng, eng.ActiveChannelID))
+	root := http.NewServeMux()
+	if ap, ok := eng.(authProvider); ok {
+		root.Handle("/v1/auth/", NewAuthMux(context.Background(), ap.Auth(), ap.Tracker()))
+		root.Handle("/v1/drives", NewDriveMux(ap.Drives()))
+		root.Handle("/v1/drives/", NewDriveMux(ap.Drives()))
+	}
+	root.Handle("/", NewGalleryMux(eng, eng.ActiveChannelID))
+	b := New(root)
 	inf, err := b.Start()
 	if err != nil {
 		eng.Close()
