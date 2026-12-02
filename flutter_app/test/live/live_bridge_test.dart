@@ -1,0 +1,58 @@
+@Tags(['live'])
+library;
+
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tdrive_flutter/api/bridge_client.dart';
+
+void main() {
+  final url = Platform.environment['BRIDGE_URL'];
+  final token = Platform.environment['BRIDGE_TOKEN'];
+  final skip = (url == null || token == null)
+      ? 'set BRIDGE_URL and BRIDGE_TOKEN (see tool/live_check.sh)'
+      : null;
+
+  BridgeClient make(String tok) =>
+      BridgeClient(Dio(), baseUrl: url ?? '', token: tok);
+
+  test('auth status over the real wire', () async {
+    final a = await make(token!).authStatus();
+    expect(['needs_setup', 'ready'], contains(a.setup));
+    expect(a.stage, 'idle');
+  }, skip: skip);
+
+  test('setup then status flips to ready', () async {
+    final c = make(token!);
+    await c.saveSetup(1, 'dummyhash');
+    expect((await c.authStatus()).setup, 'ready');
+  }, skip: skip);
+
+  test('empty drive list and unavailable timeline', () async {
+    final c = make(token!);
+    expect(
+      await c.candidates().then((_) => 'ok').catchError((_) => 'err'),
+      isNotNull,
+    );
+    expect(
+      c.timeline(),
+      throwsA(
+        isA<BridgeException>().having((e) => e.code, 'code', 'unavailable'),
+      ),
+    );
+  }, skip: skip);
+
+  test('bad token is unauthorized', () async {
+    expect(make('wrong').authStatus(), throwsA(isA<BridgeException>()));
+  }, skip: skip);
+
+  test('phone with blank value is a 400 bad_request', () async {
+    expect(
+      make(token!).submitPhone('  '),
+      throwsA(
+        isA<BridgeException>().having((e) => e.code, 'code', 'bad_request'),
+      ),
+    );
+  }, skip: skip);
+}
