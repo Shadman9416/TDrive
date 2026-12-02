@@ -106,7 +106,7 @@ class _FakeDriveApi implements DriveApi {
 
 class _FakeGalleryApi implements GalleryApi {
   @override
-  Future<List<GalleryFolder>> folders() async => throw UnimplementedError();
+  Future<List<GalleryFolder>> folders() async => [];
   @override
   Future<GalleryTimeline> folderTimeline(String folderId) async =>
       throw UnimplementedError();
@@ -181,8 +181,8 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Verify'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Gallery'), findsOneWidget);
-    expect(find.text('No photos yet'), findsOneWidget);
+    expect(find.text('Albums'), findsOneWidget);
+    expect(find.text('No albums yet'), findsOneWidget);
   });
 
   testWidgets('wrong code shows message and clears field', (tester) async {
@@ -309,7 +309,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(driveApi.selectedDriveId, bigId);
-    expect(find.text('Gallery'), findsOneWidget);
+    expect(find.text('Albums'), findsOneWidget);
   });
 
   testWidgets('zero candidates shows only empty text and create button', (

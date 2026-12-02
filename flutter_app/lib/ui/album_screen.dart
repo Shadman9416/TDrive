@@ -1,0 +1,110 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../api/bridge_client.dart';
+import '../models/gallery.dart';
+import '../state/gallery_providers.dart';
+import '../state/gallery_source.dart';
+import 'albums_screen.dart' show albumTitle;
+import 'media_grid.dart';
+
+class AlbumScreen extends ConsumerStatefulWidget {
+  final GalleryFolder folder;
+  const AlbumScreen({super.key, required this.folder});
+
+  @override
+  ConsumerState<AlbumScreen> createState() => _AlbumScreenState();
+}
+
+class _AlbumScreenState extends ConsumerState<AlbumScreen> {
+  GallerySource? _source;
+  Object? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final api = ref.read(galleryApiProvider);
+    try {
+      final tl = await api.folderTimeline(widget.folder.folderId);
+      if (!mounted) return;
+      _source?.dispose();
+      setState(() {
+        _source = GallerySource(
+          timeline: tl,
+          loadPage: (cursor, limit) => api.folderPage(
+            widget.folder.folderId,
+            cursor: cursor,
+            limit: limit,
+          ),
+        );
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e;
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _source?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = ref.watch(imageSessionProvider);
+    Widget body;
+    if (_loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (_error != null) {
+      final e = _error;
+      body = _Retry(
+        message: e is BridgeException ? e.message : e.toString(),
+        onRetry: _load,
+      );
+    } else {
+      body = session.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => _Retry(
+          message: e is BridgeException ? e.message : e.toString(),
+          onRetry: () => ref.invalidate(imageSessionProvider),
+        ),
+        data: (s) => MediaGrid(source: _source!, session: s, onReload: _load),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(albumTitle(widget.folder))),
+      body: body,
+    );
+  }
+}
+
+class _Retry extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  const _Retry({required this.message, required this.onRetry});
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(message),
+        const SizedBox(height: 16),
+        ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
+      ],
+    ),
+  );
+}

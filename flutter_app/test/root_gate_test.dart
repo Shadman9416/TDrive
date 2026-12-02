@@ -68,7 +68,7 @@ class _FakeDriveApi implements DriveApi {
 
 class _FakeGalleryApi implements GalleryApi {
   @override
-  Future<List<GalleryFolder>> folders() async => throw UnimplementedError();
+  Future<List<GalleryFolder>> folders() async => [];
   @override
   Future<GalleryTimeline> folderTimeline(String folderId) async =>
       throw UnimplementedError();
@@ -79,7 +79,8 @@ class _FakeGalleryApi implements GalleryApi {
     int limit = 100,
   }) async => throw UnimplementedError();
   @override
-  Future<ImageSession> openImages() async => throw UnimplementedError();
+  Future<ImageSession> openImages() async =>
+      const ImageSession(baseUrl: 'http://x/g/t', token: 't', channelId: 1);
 
   @override
   Future<GalleryTimeline> timeline() async => const GalleryTimeline(
@@ -213,8 +214,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Gallery'), findsOneWidget);
-    expect(find.text('No photos yet'), findsOneWidget);
+    expect(find.text('Albums'), findsOneWidget);
+    expect(find.text('No albums yet'), findsOneWidget);
   });
 
   testWidgets('signed in with selection_required shows drive picker', (

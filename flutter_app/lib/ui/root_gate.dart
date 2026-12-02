@@ -9,7 +9,7 @@ import 'drive_picker_screen.dart';
 import 'password_screen.dart';
 import 'phone_screen.dart';
 import 'setup_screen.dart';
-import 'timeline_screen.dart';
+import 'albums_screen.dart';
 
 class RootGate extends ConsumerWidget {
   const RootGate({super.key});
@@ -69,7 +69,7 @@ class _SessionGate extends ConsumerWidget {
       SessionPhase.needsCode => const CodeScreen(),
       SessionPhase.needsPassword => const PasswordScreen(),
       SessionPhase.needsDrive => const DrivePickerScreen(),
-      SessionPhase.ready => const TimelineScreen(),
+      SessionPhase.ready => const AlbumsScreen(),
     };
 
     if (!session.busy) {
