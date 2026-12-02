@@ -29,3 +29,18 @@ App ID: `com.jeetraj.tdrive.flutter`. It installs next to your current TDrive an
 - Android may clear the app's cache itself when storage is very low, so some thumbnails may download again.
 - 64-bit ARM phones only.
 - Nothing here changes the current TDrive app.
+
+## Update: first-time drive setup and Telegram rate limits
+
+Fixes the "context deadline exceeded" error seen when choosing a big drive.
+
+- Choosing a drive now starts the first-time history read in the background with no
+  time limit. The screen shows "Setting up your drive" with progress. Reopening the
+  app while it runs shows the same progress instead of starting over.
+- If Telegram asks the app to slow down, the setup screen says so and counts down.
+- Thumbnails: at most 6 requests at once, a tile that scrolls away before loading
+  never asks Telegram, and recently seen thumbnails are kept in memory.
+- If Telegram limits thumbnail downloads, the grid pauses all loading for the time
+  Telegram asked for and shows "Telegram is limiting requests", then continues.
+- Rate-limit pauses are written to the log (look for "tdrive: Telegram rate limit").
+- Not tested on a real phone: real Telegram rate limits only show up on a real account.

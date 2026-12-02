@@ -1,9 +1,12 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/bridge_client.dart';
 import '../models/gallery.dart';
 import '../models/images.dart';
+import '../ui/network_thumb.dart';
+import 'thumbnail_fetcher.dart';
 
 /// Thumbnail capability for the active drive. No auto retry: the grid asks
 /// for a fresh one (once) when an image fails.
@@ -18,21 +21,22 @@ typedef ThumbnailBuilder = Widget Function(
   required bool isVideo,
 });
 
-/// Production thumbnails: decoded at cell size, kept gapless. Tests override
-/// this so no network is touched.
-final thumbnailBuilderProvider = Provider<ThumbnailBuilder>((ref) {
-  return (context, url, {required isVideo}) => Image.network(
-    url,
-    fit: BoxFit.cover,
-    cacheWidth: 256,
-    gaplessPlayback: true,
-    errorBuilder: (_, _, _) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => ref.read(imageRefreshProvider).requestRefresh(),
-      );
-      return const _BrokenTile();
-    },
+/// One fetcher for the whole app: it owns the request limit, the Telegram
+/// rate-limit pause and the in-memory thumbnail cache.
+final thumbnailFetcherProvider = Provider<ThumbnailFetcher>((ref) {
+  final f = ThumbnailFetcher(
+    Dio(),
+    onSessionExpired: () => ref.read(imageRefreshProvider).requestRefresh(),
   );
+  ref.onDispose(f.dispose);
+  return f;
+});
+
+/// Production thumbnails. Tests override this so no network is touched.
+final thumbnailBuilderProvider = Provider<ThumbnailBuilder>((ref) {
+  final fetcher = ref.read(thumbnailFetcherProvider);
+  return (context, url, {required isVideo}) =>
+      NetworkThumb(key: ValueKey(url), url: url, fetcher: fetcher);
 });
 
 /// Fetches a fresh image capability when thumbnails start failing (expired
@@ -59,12 +63,3 @@ final albumsProvider = FutureProvider.autoDispose<List<GalleryFolder>>(
   (ref) => ref.watch(galleryApiProvider).folders(),
   retry: (retryCount, error) => null,
 );
-
-class _BrokenTile extends StatelessWidget {
-  const _BrokenTile();
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: const Center(child: Icon(Icons.broken_image_outlined, size: 20)),
-  );
-}

@@ -1,6 +1,7 @@
 package mobilebridge
 
 import (
+	"TDrive/backend/core"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -44,6 +45,7 @@ type LoginTracker struct {
 	codeRejected bool
 	hint         string
 	err          string
+	scan         ScanProgress
 }
 
 // NewLoginTracker creates a LoginTracker initialized in the idle stage.
@@ -57,6 +59,13 @@ func (t *LoginTracker) Emit(name string, args ...any) {
 	defer t.mu.Unlock()
 
 	switch name {
+	case core.DriveScanProgressEventName:
+		if len(args) > 0 {
+			if ev, ok := args[0].(core.DriveScanProgressEvent); ok {
+				t.scan = ScanProgress{Phase: ev.Phase, PagesDone: ev.PagesDone, PagesTotal: ev.PagesTotal,
+					MessagesDone: ev.MessagesDone, MessagesTotal: ev.MessagesTotal, WaitSeconds: ev.WaitSeconds}
+			}
+		}
 	case "login-code-required":
 		t.stage = "waiting_code"
 		t.codeRejected = false
@@ -84,6 +93,13 @@ func (t *LoginTracker) Emit(name string, args ...any) {
 		t.signedIn = true
 		t.err = ""
 	}
+}
+
+// Scan returns the latest drive history-read progress.
+func (t *LoginTracker) Scan() ScanProgress {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.scan
 }
 
 // Snapshot returns a copy of the current tracked login state. Setup is left

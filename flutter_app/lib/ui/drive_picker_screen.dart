@@ -10,6 +10,30 @@ class DrivePickerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(sessionProvider);
 
+    final setup = state.setup;
+    if (setup != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Setting up your drive')),
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LinearProgressIndicator(value: setup.fraction),
+              const SizedBox(height: 16),
+              Text(setup.message, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              const Text(
+                'The first time takes a while on a big drive. You can keep this app open.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Choose your drive')),
       body: Padding(

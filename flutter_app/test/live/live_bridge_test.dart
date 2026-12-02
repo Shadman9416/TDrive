@@ -79,4 +79,11 @@ void main() {
       );
     }
   }, skip: skip);
+
+  test('setup status route is idle before any drive is chosen', () async {
+    final c = make(token!);
+    final st = await c.setupStatus();
+    expect(st.state, 'idle');
+    expect(st.running, isFalse);
+  }, skip: skip);
 }

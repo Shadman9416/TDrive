@@ -46,6 +46,7 @@ type coreEngine struct {
 	tracker *LoginTracker
 	images  *coreImages
 	thumbs  *thumbnail.Cache
+	setup   *SetupRunner
 }
 
 func (c *coreEngine) Images() ImageBackend { return c.images }
@@ -53,7 +54,7 @@ func (c *coreEngine) Cache() CacheBackend  { return c.thumbs }
 
 func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
 func (c *coreEngine) Tracker() *LoginTracker { return c.tracker }
-func (c *coreEngine) Drives() DriveBackend   { return coreDrives{c.Engine, c.images} }
+func (c *coreEngine) Drives() DriveBackend   { return c.setup }
 
 // coreDrives adapts the engine's personal-drive and channel services.
 type coreDrives struct {
@@ -114,6 +115,9 @@ func (d coreDrives) SetActive(id int64) error {
 func (c *coreEngine) ActiveChannelID() int64 { return c.Engine.ActiveChannelID() }
 
 func (c *coreEngine) Close() {
+	if c.setup != nil {
+		c.setup.Close()
+	}
 	c.images.shutdown()
 	c.Engine.Close()
 	if c.lock != nil {
@@ -141,8 +145,10 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 		_ = lock.Release()
 		return nil, err
 	}
+	images := &coreImages{files: eng.FileService, active: eng.ActiveChannelID}
 	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker,
-		images: &coreImages{files: eng.FileService, active: eng.ActiveChannelID}, thumbs: thumbs}, nil
+		images: images, thumbs: thumbs,
+		setup: NewSetupRunner(coreDrives{eng, images}, tracker.Scan)}, nil
 }
 
 var (

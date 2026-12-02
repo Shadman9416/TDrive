@@ -50,6 +50,18 @@ class _MediaGridState extends ConsumerState<MediaGrid> {
                   ),
                 ],
               ),
+            ListenableBuilder(
+              listenable: ref.read(thumbnailFetcherProvider),
+              builder: (context, _) =>
+                  ref.read(thumbnailFetcherProvider).pausedNow
+                  ? const MaterialBanner(
+                      content: Text(
+                        'Telegram is limiting requests. Thumbnails will continue shortly.',
+                      ),
+                      actions: [SizedBox.shrink()],
+                    )
+                  : const SizedBox.shrink(),
+            ),
             if (source.error != null && !source.stale)
               MaterialBanner(
                 content: const Text('Could not load photos'),

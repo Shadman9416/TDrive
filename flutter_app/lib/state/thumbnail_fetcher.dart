@@ -1,0 +1,189 @@
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+
+class ThumbnailException implements Exception {
+  final int? status;
+  const ThumbnailException(this.status);
+  @override
+  String toString() => 'ThumbnailException($status)';
+}
+
+/// Loads thumbnails from the engine's loopback image server while being
+/// polite to Telegram:
+///  - at most [maxConcurrent] requests at once (the engine allows 16 and
+///    shares them with video; we stay well below);
+///  - when the engine answers 429 (Telegram flood wait or engine busy), ALL
+///    thumbnail loading pauses for the time given in Retry-After, then the
+///    request is retried; [pausedNow] drives a "Telegram is limiting
+///    requests" banner;
+///  - a request that is cancelled before it starts never reaches the engine;
+///  - recently loaded thumbnails are kept in memory so scrolling back is free
+///    (the engine also keeps a 1 GB disk cache, so repeats never hit Telegram).
+class ThumbnailFetcher extends ChangeNotifier {
+  final Dio _dio;
+  final int maxConcurrent;
+  final int memoryEntries;
+  final int maxAttempts;
+
+  /// Test hook: scales Retry-After waits (1.0 in production).
+  final double waitScale;
+
+  /// Called when the engine says the image capability is gone (410).
+  final VoidCallback? onSessionExpired;
+
+  int _active = 0;
+  final Queue<Completer<void>> _slotWaiters = Queue();
+  DateTime? _pausedUntil;
+  Timer? _resumeTimer;
+  bool _disposed = false;
+  final _lru = <String, Uint8List>{};
+
+  /// Number of requests that actually reached the engine (for tests/logs).
+  int requestsSent = 0;
+  int rateLimitHits = 0;
+
+  ThumbnailFetcher(
+    this._dio, {
+    this.maxConcurrent = 6,
+    this.memoryEntries = 600,
+    this.maxAttempts = 6,
+    this.waitScale = 1.0,
+    this.onSessionExpired,
+  });
+
+  bool get pausedNow =>
+      _pausedUntil != null && DateTime.now().isBefore(_pausedUntil!);
+
+  Uint8List? cached(String url) {
+    final b = _lru.remove(url);
+    if (b != null) _lru[url] = b;
+    return b;
+  }
+
+  Future<Uint8List> fetch(String url, CancelToken cancel) async {
+    final hit = cached(url);
+    if (hit != null) return hit;
+
+    for (var attempt = 1; ; attempt++) {
+      await _acquire(cancel);
+      try {
+        await _waitWhilePaused(cancel);
+        _throwIfCancelled(cancel);
+        requestsSent++;
+        final res = await _dio.get<List<int>>(
+          url,
+          cancelToken: cancel,
+          options: Options(
+            responseType: ResponseType.bytes,
+            validateStatus: (_) => true,
+          ),
+        );
+        final status = res.statusCode ?? 0;
+        if (status == 200) {
+          final bytes = Uint8List.fromList(res.data ?? const []);
+          _remember(url, bytes);
+          return bytes;
+        }
+        if (status == 429 && attempt < maxAttempts) {
+          rateLimitHits++;
+          final secs =
+              int.tryParse(res.headers.value('retry-after') ?? '') ?? 2;
+          _pauseFor(
+            Duration(
+              milliseconds: (secs.clamp(1, 120) * 1000 * waitScale).round(),
+            ),
+          );
+          continue;
+        }
+        if (status == 410) onSessionExpired?.call();
+        throw ThumbnailException(status);
+      } finally {
+        _release();
+      }
+    }
+  }
+
+  void _remember(String url, Uint8List bytes) {
+    _lru.remove(url);
+    _lru[url] = bytes;
+    while (_lru.length > memoryEntries) {
+      _lru.remove(_lru.keys.first);
+    }
+  }
+
+  void _throwIfCancelled(CancelToken t) {
+    if (t.isCancelled) {
+      throw DioException.requestCancelled(
+        requestOptions: RequestOptions(),
+        reason: 'cancelled',
+      );
+    }
+  }
+
+  Future<void> _acquire(CancelToken cancel) async {
+    while (_active >= maxConcurrent) {
+      _throwIfCancelled(cancel);
+      final c = Completer<void>();
+      _slotWaiters.add(c);
+      // Wake up on cancel too, so a scrolled-away tile leaves the queue.
+      unawaited(
+        cancel.whenCancel.then((_) {
+          if (!c.isCompleted) c.complete();
+        }),
+      );
+      await c.future;
+    }
+    _throwIfCancelled(cancel);
+    _active++;
+  }
+
+  void _release() {
+    _active--;
+    while (_slotWaiters.isNotEmpty) {
+      final c = _slotWaiters.removeFirst();
+      if (!c.isCompleted) {
+        c.complete();
+        break;
+      }
+    }
+  }
+
+  Future<void> _waitWhilePaused(CancelToken cancel) async {
+    while (pausedNow && !cancel.isCancelled) {
+      final left = _pausedUntil!.difference(DateTime.now());
+      await Future.any([
+        Future<void>.delayed(left),
+        cancel.whenCancel.then((_) {}),
+      ]);
+    }
+  }
+
+  @visibleForTesting
+  void debugPause(Duration d) => _pauseFor(d);
+
+  void _pauseFor(Duration d) {
+    debugPrint(
+      'tdrive: Telegram rate limit, pausing thumbnails ${d.inMilliseconds}ms '
+      '(hit #$rateLimitHits)',
+    );
+    final until = DateTime.now().add(d);
+    if (_pausedUntil == null || until.isAfter(_pausedUntil!)) {
+      _pausedUntil = until;
+    }
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(_pausedUntil!.difference(DateTime.now()), () {
+      if (!_disposed) notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _resumeTimer?.cancel();
+    super.dispose();
+  }
+}

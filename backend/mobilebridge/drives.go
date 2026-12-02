@@ -113,6 +113,15 @@ func NewDriveMux(b DriveBackend) http.Handler {
 			return
 		}
 
+		if sb, ok := b.(setupBackend); ok {
+			if err := sb.StartSelect(channelID); err != nil {
+				writeDriveError(w, err)
+				return
+			}
+			writeEncodedJSON(w, http.StatusOK, okResponse{OK: true})
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(req.Context(), driveLongTimeout)
 		defer cancel()
 
@@ -124,6 +133,14 @@ func NewDriveMux(b DriveBackend) http.Handler {
 	})
 
 	mux.HandleFunc("POST /v1/drives/personal/create", func(w http.ResponseWriter, req *http.Request) {
+		if sb, ok := b.(setupBackend); ok {
+			if err := sb.StartCreate(); err != nil {
+				writeDriveError(w, err)
+				return
+			}
+			writeEncodedJSON(w, http.StatusOK, okResponse{OK: true})
+			return
+		}
 		ctx, cancel := context.WithTimeout(req.Context(), driveLongTimeout)
 		defer cancel()
 
@@ -132,6 +149,16 @@ func NewDriveMux(b DriveBackend) http.Handler {
 			return
 		}
 		writeEncodedJSON(w, http.StatusOK, okResponse{OK: true})
+	})
+
+	// Progress of the background first-time setup. Cheap: never touches Telegram.
+	mux.HandleFunc("GET /v1/drives/personal/setup", func(w http.ResponseWriter, req *http.Request) {
+		sb, ok := b.(setupBackend)
+		if !ok {
+			writeEncodedJSON(w, http.StatusOK, SetupStatus{State: "idle"})
+			return
+		}
+		writeEncodedJSON(w, http.StatusOK, sb.Setup())
 	})
 
 	mux.HandleFunc("POST /v1/drives/active", func(w http.ResponseWriter, req *http.Request) {

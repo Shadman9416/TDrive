@@ -34,6 +34,7 @@ class SessionState {
   final bool codeRejected;
   final String hint;
   final List<DriveCandidate> candidates;
+  final SetupStatus? setup; // non-null while a drive is being set up
 
   const SessionState({
     this.phase = SessionPhase.needsPhone,
@@ -42,6 +43,7 @@ class SessionState {
     this.codeRejected = false,
     this.hint = '',
     this.candidates = const [],
+    this.setup,
   });
 
   SessionState copyWith({
@@ -51,6 +53,7 @@ class SessionState {
     bool? codeRejected,
     String? hint,
     List<DriveCandidate>? candidates,
+    Object? setup = _unset,
   }) {
     return SessionState(
       phase: phase ?? this.phase,
@@ -59,6 +62,7 @@ class SessionState {
       codeRejected: codeRejected ?? this.codeRejected,
       hint: hint ?? this.hint,
       candidates: candidates ?? this.candidates,
+      setup: identical(setup, _unset) ? this.setup : setup as SetupStatus?,
     );
   }
 }
@@ -106,14 +110,37 @@ class SessionNotifier extends Notifier<SessionState> {
   Future<void> selectDrive(int id) => _run(() async {
     final previousPhase = state.phase;
     await ref.read(driveApiProvider).selectDrive(id);
+    await _watchSetup();
     await _pollUntilChanged(previousPhase);
   });
 
   Future<void> createDrive() => _run(() async {
     final previousPhase = state.phase;
     await ref.read(driveApiProvider).createDrive();
+    await _watchSetup();
     await _pollUntilChanged(previousPhase);
   });
+
+  /// Follows the background drive setup until it finishes. There is no time
+  /// limit: a first sync of a big drive can take minutes, including pauses
+  /// Telegram imposes (rate limits), which are shown to the user.
+  Future<void> _watchSetup() async {
+    final api = ref.read(driveApiProvider);
+    while (ref.mounted) {
+      final st = await api.setupStatus();
+      if (!ref.mounted) return;
+      if (st.running) {
+        state = state.copyWith(setup: st);
+        if (pollInterval > Duration.zero) {
+          await Future<void>.delayed(pollInterval);
+        }
+        continue;
+      }
+      state = state.copyWith(setup: null);
+      if (st.failed) throw BridgeException('setup_failed', st.error);
+      return;
+    }
+  }
 
   Future<void> _run(Future<void> Function() action) async {
     if (!ref.mounted) return;
@@ -206,6 +233,15 @@ class SessionNotifier extends Notifier<SessionState> {
             error: status.error.isNotEmpty ? status.error : null,
           );
       }
+      return status.stage;
+    }
+
+    // A setup started earlier (e.g. before the screen was recreated) keeps
+    // running in the engine; show it instead of asking Telegram again.
+    final running = await driveApi.setupStatus();
+    if (!ref.mounted) return null;
+    if (running.running) {
+      state = state.copyWith(phase: SessionPhase.needsDrive, setup: running);
       return status.stage;
     }
 

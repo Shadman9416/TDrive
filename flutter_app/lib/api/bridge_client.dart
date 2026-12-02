@@ -50,6 +50,7 @@ abstract class DriveApi {
   Future<List<DriveCandidate>> candidates();
   Future<void> selectDrive(int id);
   Future<void> createDrive();
+  Future<SetupStatus> setupStatus();
 }
 
 class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi {
@@ -163,6 +164,10 @@ class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi {
   @override
   Future<void> selectDrive(int id) =>
       _post('/v1/drives/personal/select', {'channel_id': id});
+
+  @override
+  Future<SetupStatus> setupStatus() async =>
+      SetupStatus.fromJson(await _getJson('/v1/drives/personal/setup'));
 
   @override
   Future<void> createDrive() => _post('/v1/drives/personal/create', {});

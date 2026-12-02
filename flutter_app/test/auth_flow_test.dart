@@ -75,6 +75,9 @@ class _FakeAuthApi implements AuthApi {
 }
 
 class _FakeDriveApi implements DriveApi {
+  @override
+  Future<SetupStatus> setupStatus() async => const SetupStatus();
+
   DriveState driveState;
   List<DriveCandidate> driveCandidates;
   int? selectedDriveId;

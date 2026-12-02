@@ -5,6 +5,8 @@ import 'package:tdrive_flutter/models/gallery.dart';
 import 'package:tdrive_flutter/models/images.dart';
 import 'package:tdrive_flutter/state/gallery_providers.dart';
 import 'package:tdrive_flutter/state/gallery_source.dart';
+import 'package:tdrive_flutter/state/thumbnail_fetcher.dart';
+import 'package:dio/dio.dart';
 import 'package:tdrive_flutter/ui/media_grid.dart';
 
 GalleryTimeline tl(int total) => GalleryTimeline(
@@ -139,5 +141,37 @@ void main() {
     await t.pumpWidget(host(MediaGrid(source: s, session: session)));
     expect(find.text('No photos in this album'), findsOneWidget);
     s.dispose();
+  });
+
+  testWidgets('rate-limit banner shows while paused and disappears after', (
+    t,
+  ) async {
+    final f = ThumbnailFetcher(Dio());
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          thumbnailFetcherProvider.overrideWithValue(f),
+          thumbnailBuilderProvider.overrideWithValue(
+            (context, url, {required isVideo}) =>
+                ColoredBox(key: ValueKey(url), color: Colors.teal),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: MediaGrid(source: src(50), session: session),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    expect(find.textContaining('Telegram is limiting'), findsNothing);
+    f.debugPause(const Duration(milliseconds: 200));
+    await t.pump();
+    expect(find.textContaining('Telegram is limiting'), findsOneWidget);
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Telegram is limiting'), findsNothing);
   });
 }
