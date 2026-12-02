@@ -1,0 +1,8 @@
+{
+  "setup": "ready",
+  "stage": "waiting_password",
+  "signed_in": false,
+  "code_rejected": true,
+  "hint": "first pet",
+  "error": ""
+}
