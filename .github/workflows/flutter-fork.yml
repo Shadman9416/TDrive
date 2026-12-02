@@ -1,9 +1,13 @@
 name: Flutter fork build
 
 # Manual build of the Flutter gallery app (app ID com.jeetraj.tdrive.flutter).
-# Not yet run: written for review, trigger only after the owner approves.
+# Runs when this file changes on custom/flutter-gallery (same pattern as android-fork.yml,
+# since workflow_dispatch needs the file on the default branch), or by hand.
 # Signed with the fork's own key from repository secrets.
 on:
+  push:
+    branches: [custom/flutter-gallery]
+    paths: ['.github/workflows/flutter-fork.yml']
   workflow_dispatch:
 
 permissions:
