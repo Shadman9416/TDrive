@@ -1,0 +1,16 @@
+{
+  "drives": [
+    {
+      "id": 1152921504606846976,
+      "title": "Camera",
+      "kind": "personal",
+      "is_active": true
+    },
+    {
+      "id": 42,
+      "title": "Shared",
+      "kind": "shared",
+      "is_active": false
+    }
+  ]
+}

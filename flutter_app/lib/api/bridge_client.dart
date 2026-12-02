@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/auth.dart';
+import '../models/drives.dart';
 import '../models/gallery.dart';
 
 class BridgeException implements Exception {
@@ -20,7 +22,22 @@ abstract class GalleryApi {
   Future<GalleryPage> page({String? cursor, int limit = 100});
 }
 
-class BridgeClient implements GalleryApi {
+abstract class AuthApi {
+  Future<AuthState> authStatus();
+  Future<void> saveSetup(int apiId, String apiHash);
+  Future<void> submitPhone(String phone);
+  Future<void> submitCode(String code);
+  Future<void> submitPassword(String password);
+}
+
+abstract class DriveApi {
+  Future<DriveState> prepareDrive();
+  Future<List<DriveCandidate>> candidates();
+  Future<void> selectDrive(int id);
+  Future<void> createDrive();
+}
+
+class BridgeClient implements GalleryApi, AuthApi, DriveApi {
   final Dio _dio;
   final String _baseUrl;
   final String _token;
@@ -47,17 +64,66 @@ class BridgeClient implements GalleryApi {
     return GalleryPage.fromJson(json);
   }
 
+  @override
+  Future<AuthState> authStatus() async =>
+      AuthState.fromJson(await _getJson('/v1/auth/status'));
+
+  @override
+  Future<void> saveSetup(int apiId, String apiHash) =>
+      _post('/v1/auth/setup', {'api_id': apiId, 'api_hash': apiHash});
+
+  @override
+  Future<void> submitPhone(String phone) =>
+      _post('/v1/auth/phone', {'phone': phone});
+
+  @override
+  Future<void> submitCode(String code) =>
+      _post('/v1/auth/code', {'code': code});
+
+  @override
+  Future<void> submitPassword(String password) =>
+      _post('/v1/auth/password', {'password': password});
+
+  @override
+  Future<DriveState> prepareDrive() async =>
+      DriveState.fromJson(await _getJson('/v1/drives/personal'));
+
+  @override
+  Future<List<DriveCandidate>> candidates() async {
+    final j = await _getJson('/v1/drives/candidates');
+    return ((j['candidates'] as List?) ?? const [])
+        .map((e) => DriveCandidate.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<void> selectDrive(int id) =>
+      _post('/v1/drives/personal/select', {'channel_id': id});
+
+  @override
+  Future<void> createDrive() => _post('/v1/drives/personal/create', {});
+
+  Future<void> _post(String path, Map<String, dynamic> body) =>
+      _getJson(path, method: 'POST', payload: body);
+
   Future<Map<String, dynamic>> _getJson(
     String path, {
     Map<String, dynamic>? queryParameters,
+    String method = 'GET',
+    Map<String, dynamic>? payload,
   }) async {
     final Response<String> response;
     try {
-      response = await _dio.get<String>(
+      response = await _dio.request<String>(
         '$_baseUrl$path',
         queryParameters: queryParameters,
+        data: payload == null ? null : jsonEncode(payload),
         options: Options(
-          headers: {'Authorization': 'Bearer $_token'},
+          method: method,
+          headers: {
+            'Authorization': 'Bearer $_token',
+            if (payload != null) 'Content-Type': 'application/json',
+          },
           responseType: ResponseType.plain,
           validateStatus: (_) => true,
         ),
@@ -78,7 +144,8 @@ class BridgeClient implements GalleryApi {
       throw const BridgeException('network', 'Cannot reach the TDrive engine');
     }
 
-    if (response.statusCode != 200) {
+    final status = response.statusCode ?? 0;
+    if (status < 200 || status >= 300) {
       final code = decoded['code'] as String? ?? 'unknown';
       final error = decoded['error'] as String? ?? 'Unknown error';
       throw BridgeException(code, error);
