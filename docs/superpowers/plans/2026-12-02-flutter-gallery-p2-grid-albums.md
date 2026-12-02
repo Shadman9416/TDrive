@@ -1,10 +1,10 @@
-# Flutter Gallery P2: Grid, Albums, Thumbnails Implementation Plan
+# Flutter Gallery P2: Albums-First Gallery Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
 
-**Goal:** After sign-in the timeline shows a real, smooth photo grid with thumbnails (month headings, scrollbar scrubber), and an Albums tab lists folders and opens each as its own grid. Tapping a cell does nothing yet (viewer is P3).
+**Goal (revised: Shadman wants albums, not the timeline):** After sign-in the app opens straight to Albums: cards with cover thumbnails. Tapping an album opens a plain thumbnail grid of that album's photos (newest first, no month headings). There is NO all-photos timeline screen and no bottom tab bar. Tapping a photo does nothing yet (viewer is P3).
 
-**Architecture:** Thumbnails reuse `backend/galleryimage` unchanged. A new bridge route opens one image capability for the active drive and returns its `base_url`; Dart builds `<base_url>/<msgId>/thumbnail?revision=<n>` and loads it with `Image.network` (the capability token lives in the path, so no headers). A pure-Dart `GallerySource` owns anchors and a bounded page cache; grid cells ask it for their item on build. Grid, albums and later the viewer share that source type.
+**Architecture:** Thumbnails reuse `backend/galleryimage` unchanged. A new bridge route opens one image capability for the active drive and returns its `base_url`; Dart builds `<base_url>/<msgId>/thumbnail?revision=<n>` and loads it with `Image.network` (the capability token lives in the path, so no headers). A pure-Dart `GallerySource` owns anchors and a bounded page cache per album; grid cells ask it for their item on build. Albums and later the viewer share that source type.
 
 **Tech Stack:** Go `backend/galleryimage`, `backend/services/file`; Flutter 3.47, Riverpod 3, dio 5. No new Dart packages.
 
@@ -26,6 +26,7 @@
 - Generation changes (library updated mid-scroll): source reports stale, UI reloads timeline instead of showing mixed data.
 - Image capability revoked or expired (HTTP 410) after drive switch or engine restart: grid reopens the capability once and retries; no retry storm.
 - Thumbnail memory: decode at cell size (`cacheWidth`), global image cache capped.
+- Library with photos but no albums (all in root): show a single "All photos" card (folder id empty/root) so photos stay reachable; confirm the real folder id for root in `internal/app/gallery.go` before coding.
 - Videos in the grid show a play badge and a duration-free thumbnail; they open nothing yet.
 - Albums with 0 items, long names, missing cover.
 
@@ -80,33 +81,33 @@
 - [ ] **Step 2-4:** run (FAIL), implement, gate (`flutter test test/gallery_source_test.dart`, analyze).
 - [ ] **Step 5: Commit** `feat(flutter): gallery source with bounded page cache`.
 
-## Task 4: Photo grid with thumbnails
+## Task 4: Thumbnail grid widget (used by albums)
 
 **Files:**
 - Create: `flutter_app/lib/ui/media_grid.dart`, `flutter_app/lib/ui/thumbnail_tile.dart`, `flutter_app/lib/state/gallery_providers.dart`, `flutter_app/test/media_grid_test.dart`
-- Modify: `flutter_app/lib/ui/timeline_screen.dart` (becomes a thin screen using `MediaGrid`), `flutter_app/test/timeline_screen_test.dart` (keep passing), `flutter_app/lib/main.dart` (cap image cache to 80 MB / 600 images)
+- Modify: `flutter_app/lib/main.dart` (cap image cache to 80 MB / 600 images)
+- Leave `timeline_screen.dart` and its test in place but unused by the app (removed in a later cleanup, not now).
 
 **Interfaces:**
-- `imageSessionProvider` (FutureProvider<ImageSession>, no auto retry) from `galleryApiProvider.openImages()`; `gallerySourceProvider` (FutureProvider<GallerySource>) builds from `timelineProvider` and `api.page`/`api.anchors`, disposed with the provider.
-- `typedef ThumbnailBuilder = Widget Function(BuildContext, GalleryItem, String url)`; `thumbnailBuilderProvider` default uses `Image.network(url, fit: BoxFit.cover, cacheWidth: 256, gaplessPlayback: true, errorBuilder: tile placeholder)`; tests override it with a colored box.
-- `MediaGrid({required GallerySource source, required GalleryTimeline timeline, required ImageSession session, void Function(int index, GalleryItem item)? onTap})`: `CustomScrollView` with one header + `SliverGrid` (4 columns, 2px gaps) per bucket; each cell calls `source.request(index)` from a post-frame callback on build and shows a surface-colored placeholder until `peek` has the item; videos get a play badge; `Scrollbar(interactive: true)` with a bucket-aware label is a stretch goal, plain interactive `Scrollbar` is the requirement. Rebuilds on `source` notifications via `ListenableBuilder`. When `source.stale`, shows a "Library updated" banner with Reload that invalidates `timelineProvider` and the source. When an image reports a 410/load error the tile shows a retry icon; the first error in a grid calls `ref.invalidate(imageSessionProvider)` once (guard against loops).
-- [ ] **Step 1: Failing tests** with fakes: only visible buckets' items are requested (assert request count after first pump is small for a 10,000-photo fake timeline); placeholder then thumbnail after the page resolves; video item shows play badge; tapping calls `onTap` with the right index and item; stale source shows the banner; zero photos still shows "No photos yet" (existing test).
+- `imageSessionProvider` (FutureProvider<ImageSession>, no auto retry) from `galleryApiProvider.openImages()`.
+- `typedef ThumbnailBuilder = Widget Function(BuildContext, GalleryItem, String url)`; `thumbnailBuilderProvider` default uses `Image.network(url, fit: BoxFit.cover, cacheWidth: 256, gaplessPlayback: true, errorBuilder: placeholder)`; tests override with a colored box.
+- `MediaGrid({required GallerySource source, required int totalCount, required ImageSession session, void Function(int index, GalleryItem item)? onTap})`: one `SliverGrid` (4 columns, 2px gaps, no headings) on a `CustomScrollView` with an interactive `Scrollbar`; each cell calls `source.request(index)` from a post-frame callback and shows a placeholder until `peek` has the item; videos get a play badge. Rebuilds via `ListenableBuilder`. When `source.stale`, shows a "Album updated" banner with Reload. First image load error in a grid invalidates `imageSessionProvider` once (loop guard).
+- [ ] **Step 1: Failing tests** with fakes: only visible cells' pages are requested for a 10,000-photo fake; placeholder then thumbnail after the page resolves; video play badge; tap calls `onTap` with right index/item; stale banner; zero items shows "No photos in this album".
 - [ ] **Step 2-4:** run (FAIL), implement, gate.
-- [ ] **Step 5: Commit** `feat(flutter): photo grid with thumbnails`.
+- [ ] **Step 5: Commit** `feat(flutter): thumbnail grid widget`.
 
-## Task 5: Albums tab and album grid
+## Task 5: Albums home and album grid
 
 **Files:**
-- Create: `flutter_app/lib/ui/albums_screen.dart`, `flutter_app/lib/ui/album_screen.dart`, `flutter_app/lib/ui/home_shell.dart`, `flutter_app/test/albums_test.dart`
-- Modify: `flutter_app/lib/ui/root_gate.dart` (ready state shows `HomeShell`), `flutter_app/test/root_gate_test.dart` if it asserts the timeline directly
+- Create: `flutter_app/lib/ui/albums_screen.dart`, `flutter_app/lib/ui/album_screen.dart`, `flutter_app/test/albums_test.dart`
+- Modify: `flutter_app/lib/ui/root_gate.dart` (ready state shows `AlbumsScreen`, not the timeline), `flutter_app/test/root_gate_test.dart` (assert Albums instead of timeline)
 
 **Interfaces:**
-- `HomeShell`: `NavigationBar` with Photos and Albums destinations, state kept alive (`IndexedStack`).
-- `albumsProvider` FutureProvider<List<GalleryFolder>>; `AlbumsScreen`: 2-column grid of cards (cover thumbnail via the thumbnail builder using `coverMsgId`/`coverRevision`, name, count), empty state "No albums yet", error with Retry, pull to refresh.
-- `AlbumScreen(folder)`: `MediaGrid` over a `GallerySource` built from `folderTimeline(folderId)` / `folderPage(folderId, ...)` / `anchors`; app bar with the album name. (Anchors for folders: reuse `/v1/gallery/anchors` only if the Go folder timeline carries full anchors; check `internal/app/gallery.go` folder path and, if folder anchors are inline, make `loadAnchors` return the timeline already in hand.)
-- [ ] **Step 1: Failing tests**: shell switches tabs and preserves the photos scroll position; albums list renders folders from the golden; empty and error states; tapping an album opens a grid titled with its name and requests only its first page.
+- `albumsProvider` FutureProvider<List<GalleryFolder>>; `AlbumsScreen` is the home: app bar "Albums", 2-column grid of cards (cover via the thumbnail builder using `coverMsgId`/`coverRevision`, name, item count), sorted by latest upload (as returned), empty state "No albums yet", error with Retry, pull to refresh.
+- `AlbumScreen(folder)`: app bar with the album name; `MediaGrid` over a `GallerySource` built from `folderTimeline(folderId)` / `folderPage(folderId, ...)`. Folder timelines carry anchors inline if `internal/app/gallery.go` folder path says so; then `loadAnchors` returns the timeline in hand, else call `anchors`.
+- [ ] **Step 1: Failing tests**: ready state shows Albums; cards render from the folders golden; empty and error states; tapping an album opens a grid titled with its name and requests only its first page; back returns to Albums.
 - [ ] **Step 2-4:** run (FAIL), implement, gate.
-- [ ] **Step 5: Commit** `feat(flutter): albums tab and album grid`.
+- [ ] **Step 5: Commit** `feat(flutter): albums home and album grid`.
 
 ## Task 6: Live contract check, README, final gate
 
@@ -120,7 +121,7 @@
 
 ## Self-Review
 
-- Spec coverage: grid with month headings and scrubber (Task 4), albums (Task 5), thumbnails over galleryimage with Go-owned cache and bounded Flutter cache (Tasks 1, 4), bounded memory (Tasks 3, 4).
+- Spec coverage (revised, albums-first, month headings and the all-photos timeline dropped at Shadman's request): album grid (Task 4), albums home (Task 5), thumbnails over galleryimage with Go-owned cache and bounded Flutter cache (Tasks 1, 4), bounded memory (Tasks 3, 4).
 - Real thumbnails cannot be viewed on the VPS without a signed-in drive; the Go integration test proves the bytes path, the Dart tests prove the UI logic, and the phone proves the rest.
 - Not in P2: viewer, original images (P3), video playback (P4), smoothness profiling on the phone (P5).
 - Risk: smooth scrolling on a real device is unmeasured until an APK exists. The ordering CI-then-P2 was your call; CI is still not written, so the first device run needs that workflow (Shadman's ok to push).
