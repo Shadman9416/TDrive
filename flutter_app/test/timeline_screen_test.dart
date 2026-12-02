@@ -5,10 +5,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tdrive_flutter/api/bridge_client.dart';
+import 'package:tdrive_flutter/models/images.dart';
 import 'package:tdrive_flutter/models/gallery.dart';
 import 'package:tdrive_flutter/ui/timeline_screen.dart';
 
 class FakeApi implements GalleryApi {
+  @override
+  Future<List<GalleryFolder>> folders() async => throw UnimplementedError();
+  @override
+  Future<GalleryTimeline> folderTimeline(String folderId) async =>
+      throw UnimplementedError();
+  @override
+  Future<GalleryPage> folderPage(
+    String folderId, {
+    String? cursor,
+    int limit = 100,
+  }) async => throw UnimplementedError();
+  @override
+  Future<ImageSession> openImages() async => throw UnimplementedError();
+
   final GalleryTimeline? timelineResult;
   final Object? error;
   int calls = 0;

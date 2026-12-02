@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tdrive_flutter/api/bridge_client.dart';
+import 'package:tdrive_flutter/models/images.dart';
 import 'package:tdrive_flutter/bridge/launcher.dart';
 import 'package:tdrive_flutter/models/auth.dart';
 import 'package:tdrive_flutter/models/drives.dart';
@@ -66,6 +67,20 @@ class _FakeDriveApi implements DriveApi {
 }
 
 class _FakeGalleryApi implements GalleryApi {
+  @override
+  Future<List<GalleryFolder>> folders() async => throw UnimplementedError();
+  @override
+  Future<GalleryTimeline> folderTimeline(String folderId) async =>
+      throw UnimplementedError();
+  @override
+  Future<GalleryPage> folderPage(
+    String folderId, {
+    String? cursor,
+    int limit = 100,
+  }) async => throw UnimplementedError();
+  @override
+  Future<ImageSession> openImages() async => throw UnimplementedError();
+
   @override
   Future<GalleryTimeline> timeline() async => const GalleryTimeline(
     channelId: 1,

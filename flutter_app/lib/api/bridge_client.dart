@@ -7,6 +7,7 @@ import '../models/auth.dart';
 import '../models/cache.dart';
 import '../models/drives.dart';
 import '../models/gallery.dart';
+import '../models/images.dart';
 
 class BridgeException implements Exception {
   final String code;
@@ -21,6 +22,14 @@ class BridgeException implements Exception {
 abstract class GalleryApi {
   Future<GalleryTimeline> timeline();
   Future<GalleryPage> page({String? cursor, int limit = 100});
+  Future<List<GalleryFolder>> folders();
+  Future<GalleryTimeline> folderTimeline(String folderId);
+  Future<GalleryPage> folderPage(
+    String folderId, {
+    String? cursor,
+    int limit = 100,
+  });
+  Future<ImageSession> openImages();
 }
 
 abstract class AuthApi {
@@ -69,6 +78,48 @@ class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi {
     final json = await _getJson('/v1/gallery/page', queryParameters: query);
     return GalleryPage.fromJson(json);
   }
+
+  // The root folder has an empty id; the bridge spells it "root" in the path.
+  static String _folderPath(String id) =>
+      Uri.encodeComponent(id.isEmpty ? 'root' : id);
+
+  @override
+  Future<List<GalleryFolder>> folders() async {
+    final d = await _send('/v1/gallery/folders');
+    if (d is! List) {
+      throw const BridgeException('network', 'Cannot reach the TDrive engine');
+    }
+    return d
+        .map((e) => GalleryFolder.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<GalleryTimeline> folderTimeline(String folderId) async =>
+      GalleryTimeline.fromJson(
+        await _getJson('/v1/gallery/folder/${_folderPath(folderId)}/timeline'),
+      );
+
+  @override
+  Future<GalleryPage> folderPage(
+    String folderId, {
+    String? cursor,
+    int limit = 100,
+  }) async => GalleryPage.fromJson(
+    await _getJson(
+      '/v1/gallery/folder/${_folderPath(folderId)}/page',
+      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
+    ),
+  );
+
+  @override
+  Future<ImageSession> openImages() async => ImageSession.fromJson(
+    await _getJson(
+      '/v1/gallery/images/open',
+      method: 'POST',
+      payload: const {},
+    ),
+  );
 
   @override
   Future<AuthState> authStatus() async =>
@@ -125,6 +176,24 @@ class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi {
     String method = 'GET',
     Map<String, dynamic>? payload,
   }) async {
+    final decoded = await _send(
+      path,
+      queryParameters: queryParameters,
+      method: method,
+      payload: payload,
+    );
+    if (decoded is! Map<String, dynamic>) {
+      throw const BridgeException('network', 'Cannot reach the TDrive engine');
+    }
+    return decoded;
+  }
+
+  Future<dynamic> _send(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    String method = 'GET',
+    Map<String, dynamic>? payload,
+  }) async {
     final Response<String> response;
     try {
       response = await _dio.request<String>(
@@ -153,12 +222,14 @@ class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi {
       throw const BridgeException('network', 'Cannot reach the TDrive engine');
     }
 
-    if (decoded is! Map<String, dynamic>) {
-      throw const BridgeException('network', 'Cannot reach the TDrive engine');
-    }
-
     final status = response.statusCode ?? 0;
     if (status < 200 || status >= 300) {
+      if (decoded is! Map<String, dynamic>) {
+        throw const BridgeException(
+          'network',
+          'Cannot reach the TDrive engine',
+        );
+      }
       final code = decoded['code'] as String? ?? 'unknown';
       final error = decoded['error'] as String? ?? 'Unknown error';
       throw BridgeException(code, error);

@@ -73,12 +73,14 @@ Finding: the engine already keeps fetched thumbnails on disk (`backend/thumbnail
 
 **Interfaces:**
 - `class ImageSession { final String baseUrl; final String token; final int channelId; String thumbnailUrl(GalleryItem i) => '$baseUrl/${i.msgId}/thumbnail?revision=${i.revision}'; String previewUrl(...); String originalUrl(...) }` with `fromJson`.
-- `GalleryApi` gains: `Future<GalleryTimeline> anchors(String generation)`, `Future<List<GalleryFolder>> folders()`, `Future<GalleryTimeline> folderTimeline(String folderId)`, `Future<GalleryPage> folderPage(String folderId, {String? cursor, int limit})`, `Future<ImageSession> openImages()`. Existing `page` signature unchanged. Fakes in existing tests get the new methods (update them).
+- `GalleryApi` gains: `Future<List<GalleryFolder>> folders()`, `Future<GalleryTimeline> folderTimeline(String folderId)`, `Future<GalleryPage> folderPage(String folderId, {String? cursor, int limit})`, `Future<ImageSession> openImages()`. Existing `page` signature unchanged. Fakes in existing tests get the new methods (update them).
 - [ ] **Step 1: Failing tests**: parse `folders.json` golden into `GalleryFolder` (cover ids exact); `ImageSession.fromJson` and URL builders (big msg id, revision); client calls hit the right paths (`/v1/gallery/anchors?generation=g`, `/v1/gallery/folder/<id>/timeline` with the id URL-encoded, `/v1/gallery/images/open` is a POST); 503 `unavailable` maps to `BridgeException('unavailable', ...)`.
 - [ ] **Step 2-4:** run (FAIL), implement, gate.
 - [ ] **Step 5: Commit** `feat(flutter): client for albums, anchors and image capability`.
 
 ## Task 3: GallerySource (pure Dart page cache)
+
+> **Revised after Task 2 (finding):** folder timelines have NO anchors (`MediaFolderTimeline` returns `anchors: []`); folder pages chain only through `next_cursor` (keyset), and a folder is small (hundreds to a few thousand). So the source is SEQUENTIAL: page 0 uses cursor `""`; page k's cursor is page k-1's `next_cursor`. Keep a small map of known cursors per page start (cursors survive page eviction); `request(index)` loads missing pages in order up to the one covering `index`, deduped. No `loadAnchors` and no `anchors()` API. The rest (LRU of 6 pages, stale generation, errors with retry, dispose) is unchanged. The `loadPage` signature becomes `Future<GalleryPage> Function(String? cursor, int limit)`.
 
 **Files:**
 - Create: `flutter_app/lib/state/gallery_source.dart`, `flutter_app/test/gallery_source_test.dart`
