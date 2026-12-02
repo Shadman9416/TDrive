@@ -55,4 +55,12 @@ void main() {
       ),
     );
   }, skip: skip);
+
+  test('cache usage and clear on the real engine', () async {
+    final c = make(token!);
+    final u = await c.cacheUsage();
+    expect(u.maxBytes, 1073741824);
+    await c.clearCache();
+    expect((await c.cacheUsage()).entries, 0);
+  }, skip: skip);
 }

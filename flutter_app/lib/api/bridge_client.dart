@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/auth.dart';
+import '../models/cache.dart';
 import '../models/drives.dart';
 import '../models/gallery.dart';
 
@@ -30,6 +31,11 @@ abstract class AuthApi {
   Future<void> submitPassword(String password);
 }
 
+abstract class CacheApi {
+  Future<CacheUsage> cacheUsage();
+  Future<void> clearCache();
+}
+
 abstract class DriveApi {
   Future<DriveState> prepareDrive();
   Future<List<DriveCandidate>> candidates();
@@ -37,7 +43,7 @@ abstract class DriveApi {
   Future<void> createDrive();
 }
 
-class BridgeClient implements GalleryApi, AuthApi, DriveApi {
+class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi {
   final Dio _dio;
   final String _baseUrl;
   final String _token;
@@ -67,6 +73,13 @@ class BridgeClient implements GalleryApi, AuthApi, DriveApi {
   @override
   Future<AuthState> authStatus() async =>
       AuthState.fromJson(await _getJson('/v1/auth/status'));
+
+  @override
+  Future<CacheUsage> cacheUsage() async =>
+      CacheUsage.fromJson(await _getJson('/v1/cache'));
+
+  @override
+  Future<void> clearCache() => _post('/v1/cache/clear', const {});
 
   @override
   Future<void> saveSetup(int apiId, String apiHash) =>
@@ -164,4 +177,8 @@ final galleryApiProvider = Provider<GalleryApi>(
 final timelineProvider = FutureProvider.autoDispose<GalleryTimeline>(
   (ref) => ref.watch(galleryApiProvider).timeline(),
   retry: (retryCount, error) => null,
+);
+
+final cacheApiProvider = Provider<CacheApi>(
+  (ref) => throw UnimplementedError('override in main'),
 );

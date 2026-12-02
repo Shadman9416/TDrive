@@ -17,6 +17,7 @@ void main() {
         ),
         authApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
         driveApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
+        cacheApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
       ],
       child: MaterialApp(
         title: 'TDrive Flutter',

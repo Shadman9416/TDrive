@@ -36,15 +36,20 @@ type authProvider interface {
 // imageProvider is implemented by engines that serve thumbnails.
 type imageProvider interface{ Images() ImageBackend }
 
+// cacheProvider is implemented by engines with a thumbnail cache.
+type cacheProvider interface{ Cache() CacheBackend }
+
 type coreEngine struct {
 	*core.Engine
 	GalleryReader
 	lock    *processlock.Lock
 	tracker *LoginTracker
 	images  *coreImages
+	thumbs  *thumbnail.Cache
 }
 
 func (c *coreEngine) Images() ImageBackend { return c.images }
+func (c *coreEngine) Cache() CacheBackend  { return c.thumbs }
 
 func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
 func (c *coreEngine) Tracker() *LoginTracker { return c.tracker }
@@ -126,17 +131,18 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 		return nil, fmt.Errorf("acquire backend lock: %w", err)
 	}
 	tracker := NewLoginTracker()
+	thumbs := thumbnail.NewCache(filepath.Join(cacheDir, "thumbs"), thumbCacheBytes)
 	eng, err := core.New(ctx, core.Config{
 		Events: tracker,
 		Warnf:  func(string, ...any) {},
-		Thumbs: thumbnail.NewCache(filepath.Join(cacheDir, "thumbs"), 256<<20),
+		Thumbs: thumbs,
 	})
 	if err != nil {
 		_ = lock.Release()
 		return nil, err
 	}
 	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker,
-		images: &coreImages{files: eng.FileService, active: eng.ActiveChannelID}}, nil
+		images: &coreImages{files: eng.FileService, active: eng.ActiveChannelID}, thumbs: thumbs}, nil
 }
 
 var (
@@ -177,6 +183,10 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 	}
 	if ip, ok := eng.(imageProvider); ok {
 		root.Handle("/v1/gallery/images/", NewImageMux(ip.Images(), eng.ActiveChannelID))
+	}
+	if cp, ok := eng.(cacheProvider); ok {
+		root.Handle("/v1/cache", NewCacheMux(cp.Cache()))
+		root.Handle("/v1/cache/", NewCacheMux(cp.Cache()))
 	}
 	root.Handle("/", NewGalleryMux(eng, eng.ActiveChannelID))
 	b := New(root)
