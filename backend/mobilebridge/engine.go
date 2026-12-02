@@ -33,19 +33,28 @@ type authProvider interface {
 	Drives() DriveBackend
 }
 
+// imageProvider is implemented by engines that serve thumbnails.
+type imageProvider interface{ Images() ImageBackend }
+
 type coreEngine struct {
 	*core.Engine
 	GalleryReader
 	lock    *processlock.Lock
 	tracker *LoginTracker
+	images  *coreImages
 }
+
+func (c *coreEngine) Images() ImageBackend { return c.images }
 
 func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
 func (c *coreEngine) Tracker() *LoginTracker { return c.tracker }
-func (c *coreEngine) Drives() DriveBackend   { return coreDrives{c.Engine} }
+func (c *coreEngine) Drives() DriveBackend   { return coreDrives{c.Engine, c.images} }
 
 // coreDrives adapts the engine's personal-drive and channel services.
-type coreDrives struct{ e *core.Engine }
+type coreDrives struct {
+	e      *core.Engine
+	images *coreImages
+}
 
 func (d coreDrives) Prepare(ctx context.Context) (DriveState, error) {
 	st, err := d.e.PersonalDriveService().Prepare(ctx)
@@ -88,11 +97,19 @@ func (d coreDrives) ListChannels() ([]DriveInfo, error) {
 	return out, nil
 }
 
-func (d coreDrives) SetActive(id int64) error { return d.e.SetActiveChannel(id) }
+func (d coreDrives) SetActive(id int64) error {
+	if err := d.e.SetActiveChannel(id); err != nil {
+		return err
+	}
+	// Old image capabilities belong to the previous drive.
+	d.images.Revoke()
+	return nil
+}
 
 func (c *coreEngine) ActiveChannelID() int64 { return c.Engine.ActiveChannelID() }
 
 func (c *coreEngine) Close() {
+	c.images.shutdown()
 	c.Engine.Close()
 	if c.lock != nil {
 		_ = c.lock.Release()
@@ -118,7 +135,8 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 		_ = lock.Release()
 		return nil, err
 	}
-	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker}, nil
+	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker,
+		images: &coreImages{files: eng.FileService, active: eng.ActiveChannelID}}, nil
 }
 
 var (
@@ -156,6 +174,9 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 		root.Handle("/v1/auth/", NewAuthMux(context.Background(), ap.Auth(), ap.Tracker()))
 		root.Handle("/v1/drives", NewDriveMux(ap.Drives()))
 		root.Handle("/v1/drives/", NewDriveMux(ap.Drives()))
+	}
+	if ip, ok := eng.(imageProvider); ok {
+		root.Handle("/v1/gallery/images/", NewImageMux(ip.Images(), eng.ActiveChannelID))
 	}
 	root.Handle("/", NewGalleryMux(eng, eng.ActiveChannelID))
 	b := New(root)
