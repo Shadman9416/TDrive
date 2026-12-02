@@ -83,7 +83,8 @@ Shadman delegated the choice; A is Cody's call.
 - P0 Bridge spike: Go server with status + timeline summary, runnable on the VPS as a desktop binary; Flutter
   skeleton that renders the timeline from recorded JSON.
 - P1 Auth and drive selection on device.
-- P2 Grid, albums, thumbnails.
+- P2 Albums-first home, album grids, persistent thumbnail cache (Shadman 2026-12-02: albums, not the all-photos timeline).
+- P2b File manager: keep the current app's drive file manager as a second screen beside Albums (bottom bar: Albums | Files). Read-only browsing first (folders, files, sizes, sort, breadcrumbs via `GetFolderContents`); file actions (upload, download, rename, move, delete) come in later steps, each its own plan. Adds the tab bar that P2 deliberately omits.
 - P3 Viewer, original images.
 - P4 Video slides + native playback.
 - P5 Smoothness profiling on his phone, fixes.
