@@ -27,6 +27,7 @@
 - Image capability revoked or expired (HTTP 410) after drive switch or engine restart: grid reopens the capability once and retries; no retry storm.
 - Thumbnail memory: decode at cell size (`cacheWidth`), global image cache capped.
 - Library with photos but no albums (all in root): show a single "All photos" card (folder id empty/root) so photos stay reachable; confirm the real folder id for root in `internal/app/gallery.go` before coding.
+- Thumbnail cache: survives app restart; honors the 1 GB cap with LRU eviction; Clear really empties the folder; an unreadable or corrupt cached file falls back to a fresh fetch, never a broken tile.
 - Videos in the grid show a play badge and a duration-free thumbnail; they open nothing yet.
 - Albums with 0 items, long names, missing cover.
 
@@ -49,6 +50,20 @@
 - [ ] **Step 3: Implement** `images.go`, the `coreImages` adapter and the mount; change `coreDrives.SetActive` to revoke images.
 - [ ] **Step 4: Gate** goldens `-update`, then the full Go gate; `go build ./cmd/tdrive-bridge`.
 - [ ] **Step 5: Commit** `feat(bridge): image capability route over galleryimage`.
+
+## Task 1b: Persistent thumbnail cache (Shadman's request)
+
+Finding: the engine already keeps fetched thumbnails on disk (`backend/thumbnail.Cache`, sharded files, LRU, index rebuilt by scanning the folder on first use, so it survives app restarts). P1 already points it at the app's Android cache folder. Today it is capped at 256 MB. Goal: thumbnails stay on the phone until Shadman clears the cache.
+
+**Files:** Modify `backend/mobilebridge/engine.go`; create `backend/mobilebridge/cache.go`, `backend/mobilebridge/cache_test.go`; modify `flutter_app/lib/api/bridge_client.dart`, `flutter_app/lib/ui/albums_screen.dart`.
+
+- Location stays the app cache folder (`getApplicationCacheDirectory`): Android Settings > Storage > Clear cache wipes it, which is exactly the "unless I clear the cache" behavior. Known catch: Android may also purge cache folders on its own when the phone is nearly out of storage.
+- Raise the cap from 256 MB to 1 GB (constant `thumbCacheBytes`), so thousands of thumbnails stay.
+- Routes: `GET /v1/cache` returns `{"used_bytes":N,"max_bytes":N,"entries":N}`; `POST /v1/cache/clear` clears via `Cache.Clear()` and returns `{"ok":true}`. Interface `CacheBackend{Usage()(int64,int64,int); Clear() error}`, adapter over the engine's thumb cache.
+- App: Albums app bar overflow menu "Clear thumbnail cache" shows "Using 42 MB" and a confirm dialog; after clearing, grids reload thumbnails on demand.
+- [ ] **Step 1: Failing tests:** route golden `cache_usage.json`; clear returns ok and usage drops to 0 (real `thumbnail.Cache` on a temp dir); **restart test:** put an entry, build a NEW `thumbnail.Cache` on the same dir, entry is still readable (proves persistence across engine restarts); Dart: menu shows the size, confirm clears, cancel does not call the API.
+- [ ] **Step 2-4:** run (FAIL), implement, gate.
+- [ ] **Step 5: Commit** `feat: persistent thumbnail cache with usage and clear`.
 
 ## Task 2: Dart client for albums, anchors and image capability
 
