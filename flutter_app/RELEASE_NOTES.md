@@ -1,0 +1,31 @@
+# TDrive Flutter (preview 0.1)
+
+App ID: `com.jeetraj.tdrive.flutter`. It installs next to your current TDrive and does not touch it.
+
+## What you can do
+- Sign in with your Telegram phone number, the login code, and your 2-step password if you have one.
+- Pick which of your drives to open, or create one.
+- See Albums as cards with a cover picture, name and item count. Pull down to refresh.
+- Open an album to see its photos as a grid, newest first. Videos have a small play icon.
+- Photos outside any folder are under an "All photos" card.
+- Thumbnails you have seen are saved on the phone (up to 1 GB) and stay after you close the app.
+- Albums menu > "Clear thumbnail cache" shows the space used and empties it. Android's Clear cache does the same.
+
+## Not in this preview
+- Opening a photo full screen (planned next).
+- Playing videos.
+- The file manager (browse, upload, download, rename, delete).
+- No timeline view, by design: albums only.
+
+## What to test on your phone
+1. Does it install and open? (First real run of the engine on Android.)
+2. Does sign-in work with your real account?
+3. Do your albums and thumbnails appear, and does scrolling feel smooth?
+4. Close the app and reopen: do thumbnails appear faster?
+5. Clear the cache from the menu: do thumbnails come back?
+
+## Known limits
+- Never tested on a real phone or with a real Telegram account until now.
+- Android may clear the app's cache itself when storage is very low, so some thumbnails may download again.
+- 64-bit ARM phones only.
+- Nothing here changes the current TDrive app.
