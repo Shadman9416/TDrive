@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../api/bridge_client.dart';
+import '../bridge/launcher.dart';
+import '../state/session.dart';
+import 'code_screen.dart';
+import 'drive_picker_screen.dart';
+import 'password_screen.dart';
+import 'phone_screen.dart';
+import 'setup_screen.dart';
+import 'timeline_screen.dart';
+
+class RootGate extends ConsumerWidget {
+  const RootGate({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridgeAsync = ref.watch(bridgeInfoProvider);
+
+    return bridgeAsync.when(
+      loading: () => const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Starting engine'),
+            ],
+          ),
+        ),
+      ),
+      error: (error, _) {
+        final message = error is BridgeException
+            ? error.message
+            : error.toString();
+        return Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(message),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () => ref.invalidate(bridgeInfoProvider),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+      data: (_) => const _SessionGate(),
+    );
+  }
+}
+
+class _SessionGate extends ConsumerWidget {
+  const _SessionGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+
+    final Widget screen = switch (session.phase) {
+      SessionPhase.needsSetup => const SetupScreen(),
+      SessionPhase.needsPhone => const PhoneScreen(),
+      SessionPhase.needsCode => const CodeScreen(),
+      SessionPhase.needsPassword => const PasswordScreen(),
+      SessionPhase.needsDrive => const DrivePickerScreen(),
+      SessionPhase.ready => const TimelineScreen(),
+    };
+
+    if (!session.busy) {
+      return screen;
+    }
+
+    return Stack(
+      children: [
+        screen,
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(bottom: false, child: LinearProgressIndicator()),
+        ),
+      ],
+    );
+  }
+}

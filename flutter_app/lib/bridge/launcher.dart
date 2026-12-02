@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -89,3 +90,10 @@ final bridgeInfoProvider = FutureProvider<BridgeInfo>(
   (ref) => ref.watch(bridgeLauncherProvider).start(),
   retry: (retryCount, error) => null,
 );
+
+/// The real client, built once the engine has started. Only read after
+/// bridgeInfoProvider has data (RootGate guarantees that).
+final bridgeClientProvider = Provider<BridgeClient>((ref) {
+  final info = ref.watch(bridgeInfoProvider).requireValue;
+  return BridgeClient(Dio(), baseUrl: info.baseUrl, token: info.token);
+});

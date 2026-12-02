@@ -1,23 +1,23 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api/bridge_client.dart';
-import 'ui/timeline_screen.dart';
+import 'bridge/launcher.dart';
+import 'state/session.dart';
+import 'ui/root_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  const bridgeUrl = String.fromEnvironment(
-    'BRIDGE_URL',
-    defaultValue: 'http://127.0.0.1:3999',
-  );
-  const bridgeToken = String.fromEnvironment('BRIDGE_TOKEN', defaultValue: '');
-
-  final client = BridgeClient(Dio(), baseUrl: bridgeUrl, token: bridgeToken);
 
   runApp(
     ProviderScope(
-      overrides: [galleryApiProvider.overrideWithValue(client)],
+      overrides: [
+        galleryApiProvider.overrideWith(
+          (ref) => ref.watch(bridgeClientProvider),
+        ),
+        authApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
+        driveApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
+      ],
       child: MaterialApp(
         title: 'TDrive Flutter',
         theme: ThemeData(
@@ -25,7 +25,7 @@ void main() {
           brightness: Brightness.dark,
           useMaterial3: true,
         ),
-        home: const TimelineScreen(),
+        home: const RootGate(),
       ),
     ),
   );
