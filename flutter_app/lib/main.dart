@@ -8,6 +8,9 @@ import 'ui/root_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache
+    ..maximumSizeBytes = 80 << 20
+    ..maximumSize = 600;
 
   runApp(
     ProviderScope(
