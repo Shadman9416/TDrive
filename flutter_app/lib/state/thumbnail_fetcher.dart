@@ -173,11 +173,22 @@ class ThumbnailFetcher extends ChangeNotifier {
     if (_pausedUntil == null || until.isAfter(_pausedUntil!)) {
       _pausedUntil = until;
     }
-    _resumeTimer?.cancel();
-    _resumeTimer = Timer(_pausedUntil!.difference(DateTime.now()), () {
-      if (!_disposed) notifyListeners();
-    });
     notifyListeners();
+    _armResumeTimer();
+  }
+
+  // Timers can fire a little early; re-check so the banner can never get stuck.
+  void _armResumeTimer() {
+    _resumeTimer?.cancel();
+    final left = _pausedUntil!.difference(DateTime.now());
+    _resumeTimer = Timer(left > Duration.zero ? left : Duration.zero, () {
+      if (_disposed) return;
+      if (pausedNow) {
+        _armResumeTimer();
+        return;
+      }
+      notifyListeners();
+    });
   }
 
   @override
