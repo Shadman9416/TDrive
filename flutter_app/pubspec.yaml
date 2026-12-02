@@ -36,6 +36,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   dio: ^5.11.1
   flutter_riverpod: ^3.5.0
+  ffi: ^2.2.0
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
