@@ -14,3 +14,12 @@ Flutter frontend for TDrive (framework chosen by Shadman, 2026-12-02). Phase 1: 
 - Contract: Go golden JSON in `backend/mobilebridge/testdata` is copied to `test/fixtures` by `tool/sync_fixtures.sh`.
 - Live wire check (real Go binary, throwaway dirs, no Telegram): `tool/live_check.sh`.
 - Not verifiable on the VPS: real Telegram login and the `.so` loading on a device; both need the first CI APK.
+
+## P2 status: albums and thumbnails
+
+- After sign-in the app opens on Albums (cards with cover, name, count). An album opens a 4-column thumbnail grid, newest first. No all-photos timeline.
+- Photos outside any folder show as an "All photos" card.
+- Thumbnails come from the engine's loopback image server (capability URL from `POST /v1/gallery/images/open`). Never log that URL.
+- Thumbnails are cached on disk in the app cache folder, 1 GB LRU, surviving restarts. Albums menu > "Clear thumbnail cache" (or Android Clear cache) empties it.
+- Album pages load in order; only 6 pages stay in memory. Image memory capped at 80 MB / 600 images.
+- Not done: viewer (P3), video (P4), file manager (P2b). Smoothness on a real phone is unmeasured until an APK exists.

@@ -63,4 +63,20 @@ void main() {
     await c.clearCache();
     expect((await c.cacheUsage()).entries, 0);
   }, skip: skip);
+
+  test('album and image routes say unavailable without a drive', () async {
+    final c = make(token!);
+    for (final call in [
+      () => c.folders(),
+      () => c.openImages(),
+      () => c.folderTimeline(''),
+    ]) {
+      await expectLater(
+        call(),
+        throwsA(
+          isA<BridgeException>().having((e) => e.code, 'code', 'unavailable'),
+        ),
+      );
+    }
+  }, skip: skip);
 }
