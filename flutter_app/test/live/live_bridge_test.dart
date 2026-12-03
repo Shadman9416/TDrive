@@ -86,4 +86,14 @@ void main() {
     expect(st.state, 'idle');
     expect(st.running, isFalse);
   }, skip: skip);
+
+  test('media open is unavailable before any drive is chosen', () async {
+    final c = make(token!);
+    await expectLater(
+      c.openMedia(1),
+      throwsA(
+        isA<BridgeException>().having((e) => e.code, 'code', 'unavailable'),
+      ),
+    );
+  }, skip: skip);
 }

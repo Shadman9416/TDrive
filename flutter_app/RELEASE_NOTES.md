@@ -44,3 +44,21 @@ Fixes the "context deadline exceeded" error seen when choosing a big drive.
   Telegram asked for and shows "Telegram is limiting requests", then continues.
 - Rate-limit pauses are written to the log (look for "tdrive: Telegram rate limit").
 - Not tested on a real phone: real Telegram rate limits only show up on a real account.
+
+## Update: photo and video viewer, settings
+
+- Tap a thumbnail to open it full screen. Swipe for the next or previous item, pinch to
+  zoom photos, tap once to show or hide the top bar.
+- Videos show a poster and a play button. Nothing is downloaded until you tap play.
+  Seeking works. Swiping away or closing stops the video and frees the stream.
+- A video that Telegram sent without a thumbnail shows a video icon instead of a broken box.
+- New Settings page (gear icon in Albums): thumbnail cache size and clear, switch drive,
+  sign out, app version, and how many rate-limit pauses happened this session.
+- Sign out wipes the saved Telegram session. The app then asks you to close and reopen it.
+- Android: plain HTTP is now allowed to the on-device engine only (needed by the video player).
+
+What to test: open a photo, pinch, swipe; play a video, seek, swipe away mid-play; open a
+video with no thumbnail; Settings > Switch drive; (last) Sign out.
+
+Not tested on a real phone yet: video playback and codec support (some formats such as
+certain .mkv files may not play), and sign out.
