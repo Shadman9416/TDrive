@@ -170,6 +170,14 @@ class ThumbnailFetcher extends ChangeNotifier {
           );
           continue;
         }
+        // One quiet retry for a transient engine/Telegram hiccup (503/504),
+        // so a single blip does not surface as a failed photo.
+        if ((status == 503 || status == 504) && attempt == 1 && !background) {
+          await Future<void>.delayed(
+            Duration(milliseconds: (1000 * waitScale).round()),
+          );
+          continue;
+        }
         if (status == 410) onSessionExpired?.call();
         throw ThumbnailException(status);
       } finally {

@@ -375,4 +375,21 @@ void main() {
     addTearDown(c.dispose);
     expect(c.read(thumbnailFetcherProvider).maxConcurrent, 6);
   });
+
+  test('a single 503 is retried once, a second one is reported', () async {
+    final a = FakeAdapter((o, n) async => n == 1 ? status(503) : ok());
+    final f = ThumbnailFetcher(Dio()..httpClientAdapter = a, waitScale: 0.01);
+    addTearDown(f.dispose);
+    expect(await f.fetch('http://x/1', CancelToken()), isNotEmpty);
+    expect(a.urls.length, 2);
+
+    final b = FakeAdapter((o, n) async => status(503));
+    final g = ThumbnailFetcher(Dio()..httpClientAdapter = b, waitScale: 0.01);
+    addTearDown(g.dispose);
+    await expectLater(
+      g.fetch('http://x/2', CancelToken()),
+      throwsA(isA<ThumbnailException>()),
+    );
+    expect(b.urls.length, 2); // one retry only
+  });
 }

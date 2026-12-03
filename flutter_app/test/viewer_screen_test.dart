@@ -457,6 +457,10 @@ void main() {
     await settle(t);
 
     expect(find.textContaining('Could not load photo'), findsOneWidget);
+    expect(
+      find.text('original: 404, preview: 404'),
+      findsOneWidget,
+    ); // the cause is shown, not hidden
     expect(find.text('Retry'), findsOneWidget);
   });
 }

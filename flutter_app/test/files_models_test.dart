@@ -97,20 +97,15 @@ void main() {
     final trailingDot = file('weird.');
     expect(trailingDot.extension, '');
 
-    for (final ext in [
-      'jpg',
-      'jpeg',
-      'png',
-      'gif',
-      'webp',
-      'heic',
-      'heif',
-      'bmp',
-    ]) {
+    for (final ext in ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']) {
       final p = file('photo.$ext');
       expect(p.isPhoto, isTrue, reason: 'expected $ext to be photo');
       expect(p.isVideo, isFalse);
     }
+
+    // The engine cannot render HEIC/HEIF, so they must not open the viewer.
+    expect(file('IMG_1.heic').isPhoto, isFalse);
+    expect(file('IMG_1.HEIF').isPhoto, isFalse);
 
     for (final ext in ['mp4', 'mov', 'mkv', 'webm', 'm4v', '3gp', 'avi']) {
       final v = file('clip.$ext');

@@ -1,3 +1,5 @@
+import 'media_types.dart';
+
 class GalleryBucket {
   final String key;
   final int startIndex;
@@ -75,16 +77,6 @@ class GalleryTimeline {
 }
 
 class GalleryItem {
-  static const _videoExtensions = [
-    '.mp4',
-    '.mov',
-    '.mkv',
-    '.webm',
-    '.m4v',
-    '.avi',
-    '.3gp',
-  ];
-
   final String name;
   final int size;
   final int msgId;
@@ -111,10 +103,7 @@ class GalleryItem {
     required this.revision,
   });
 
-  bool get isVideo {
-    final lower = name.toLowerCase();
-    return _videoExtensions.any(lower.endsWith);
-  }
+  bool get isVideo => isVideoName(name);
 
   factory GalleryItem.fromJson(Map<String, dynamic> j) {
     return GalleryItem(

@@ -216,7 +216,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
   bool _fullRes = false;
   bool _failed = false;
   bool _is410 = false;
-  int? _errorStatus;
+  String? _errorDetail;
 
   @override
   void initState() {
@@ -253,6 +253,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
     _cancelToken = token;
 
     ThumbnailException? originalError;
+    String originalDetail = 'ok';
     try {
       final full = await fetcher.fetch(
         widget.session.originalUrl(widget.item),
@@ -268,11 +269,14 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
       return;
     } on ThumbnailException catch (e) {
       originalError = e;
-    } catch (_) {
+      originalDetail = '${e.status ?? 'none'}';
+    } catch (e) {
       if (!mounted || token.isCancelled) return;
+      originalDetail = e.runtimeType.toString();
     }
     if (!mounted || token.isCancelled) return;
 
+    var previewDetail = 'not tried';
     if (originalError?.status != 410) {
       try {
         final bytes = await fetcher.fetch(
@@ -284,14 +288,17 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
           _photoBytes = bytes;
         });
         return;
-      } catch (_) {
+      } catch (e) {
         if (!mounted || token.isCancelled) return;
+        previewDetail = e is ThumbnailException
+            ? '${e.status ?? 'none'}'
+            : e.runtimeType.toString();
       }
     }
     setState(() {
       _failed = true;
       _is410 = originalError?.status == 410;
-      _errorStatus = originalError?.status;
+      _errorDetail = 'original: $originalDetail, preview: $previewDetail';
     });
   }
 
@@ -312,11 +319,17 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _is410
-                  ? 'Photo changed'
-                  : 'Could not load photo${_errorStatus == null ? '' : ' (error $_errorStatus)'}',
+              _is410 ? 'Photo changed' : 'Could not load photo',
               style: const TextStyle(color: Colors.white),
             ),
+            if (!_is410 && _errorDetail != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _errorDetail!,
+                key: const Key('photo_error_detail'),
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ],
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () {

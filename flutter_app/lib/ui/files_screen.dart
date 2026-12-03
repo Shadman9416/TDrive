@@ -81,8 +81,7 @@ class FilesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final path = ref.watch(folderPathProvider);
     final parentId = currentParentId(path);
-    final contents = ref.watch(folderContentsProvider(parentId));
-    final sort = ref.watch(fileSortProvider);
+    final contents = ref.watch(sortedFolderContentsProvider(parentId));
     final sessionAsync = ref.watch(imageSessionProvider);
     final thumbBuilder = ref.watch(thumbnailBuilderProvider);
 
@@ -137,7 +136,7 @@ class FilesScreen extends ConsumerWidget {
                 ),
                 data: (data) => _FolderContentsView(
                   parentId: parentId,
-                  contents: sortDriveContents(data, sort),
+                  contents: data,
                   session: session,
                   thumbBuilder: thumbBuilder,
                   onFileTap: onFileTap,

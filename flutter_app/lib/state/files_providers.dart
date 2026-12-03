@@ -135,3 +135,13 @@ DriveContents sortDriveContents(DriveContents c, FileSort s) {
 
   return DriveContents(folders: folders, files: files);
 }
+
+/// [folderContentsProvider] already sorted by [fileSortProvider]. Sorting runs
+/// only when the folder or the sort changes, not on every widget rebuild.
+final sortedFolderContentsProvider = Provider.autoDispose
+    .family<AsyncValue<DriveContents>, String>((ref, parentId) {
+      final sort = ref.watch(fileSortProvider);
+      return ref
+          .watch(folderContentsProvider(parentId))
+          .whenData((c) => sortDriveContents(c, sort));
+    });

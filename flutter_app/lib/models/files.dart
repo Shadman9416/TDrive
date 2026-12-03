@@ -1,3 +1,4 @@
+import 'media_types.dart';
 import 'gallery.dart';
 
 /// A folder in the user's TDrive file tree.
@@ -24,27 +25,6 @@ class DriveFolder {
 
 /// A file entry in the user's TDrive file tree.
 class DriveFile {
-  static const _photoExtensions = {
-    'jpg',
-    'jpeg',
-    'png',
-    'gif',
-    'webp',
-    'heic',
-    'heif',
-    'bmp',
-  };
-
-  static const _videoExtensions = {
-    'mp4',
-    'mov',
-    'mkv',
-    'webm',
-    'm4v',
-    '3gp',
-    'avi',
-  };
-
   /// Telegram message identifier for this file.
   final int msgId;
 
@@ -100,17 +80,13 @@ class DriveFile {
   }
 
   /// Lower-case file extension after the last '.', or empty string if none.
-  String get extension {
-    final dot = name.lastIndexOf('.');
-    if (dot < 0 || dot == name.length - 1) return '';
-    return name.substring(dot + 1).toLowerCase();
-  }
+  String get extension => extensionOf(name);
 
   /// Whether this file has a recognized image extension.
-  bool get isPhoto => _photoExtensions.contains(extension);
+  bool get isPhoto => isPhotoName(name);
 
   /// Whether this file has a recognized video extension.
-  bool get isVideo => _videoExtensions.contains(extension);
+  bool get isVideo => isVideoName(name);
 
   /// Size to show in the UI: [plaintextSize] when encrypted and known, else [size].
   int get displaySize => encrypted && plaintextSize > 0 ? plaintextSize : size;

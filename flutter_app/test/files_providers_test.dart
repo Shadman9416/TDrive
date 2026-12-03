@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tdrive_flutter/api/bridge_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tdrive_flutter/models/files.dart';
 import 'package:tdrive_flutter/state/files_providers.dart';
@@ -171,4 +172,44 @@ void main() {
       expect(container.read(fileSortProvider), next);
     });
   });
+
+  group('sortedFolderContentsProvider', () {
+    test('sorts once per folder/sort change, not on every read', () async {
+      final api = _CountingApi({
+        '': DriveContents(
+          files: [
+            _file(msgId: 2, name: 'b.txt'),
+            _file(msgId: 1, name: 'a.txt'),
+          ],
+        ),
+      });
+      final container = ProviderContainer(
+        overrides: [filesApiProvider.overrideWithValue(api)],
+      );
+      addTearDown(container.dispose);
+      container.listen(sortedFolderContentsProvider(''), (_, _) {});
+      await container.read(folderContentsProvider('').future);
+
+      final first = container.read(sortedFolderContentsProvider('')).value!;
+      final second = container.read(sortedFolderContentsProvider('')).value!;
+      expect(identical(first, second), isTrue); // cached, not re-sorted
+      expect(first.files.map((f) => f.name), ['a.txt', 'b.txt']);
+
+      container
+          .read(fileSortProvider.notifier)
+          .set(const FileSort(key: FileSortKey.name, ascending: false));
+      final third = container.read(sortedFolderContentsProvider('')).value!;
+      expect(third.files.map((f) => f.name), ['b.txt', 'a.txt']);
+    });
+  });
+}
+
+class _CountingApi implements FilesApi {
+  final Map<String, DriveContents> tree;
+  _CountingApi(this.tree);
+  @override
+  Future<DriveContents> folderContents(String parentId) async =>
+      tree[parentId] ?? const DriveContents();
+  @override
+  noSuchMethod(Invocation i) => throw UnimplementedError();
 }
