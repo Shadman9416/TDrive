@@ -6,6 +6,7 @@ import '../models/cache.dart';
 import '../models/gallery.dart';
 import '../models/images.dart';
 import '../state/gallery_providers.dart';
+import '../state/sync_controller.dart';
 import '../state/home_providers.dart';
 import 'album_screen.dart';
 import 'albums_screen.dart' show albumTitle;
@@ -56,6 +57,7 @@ class HomeScreen extends ConsumerWidget {
           color: AppColors.accent,
           backgroundColor: AppColors.surface,
           onRefresh: () async {
+            await ref.read(librarySyncProvider).sync();
             ref.invalidate(recentPageProvider);
             ref.invalidate(albumsProvider);
             ref.invalidate(timelineProvider);

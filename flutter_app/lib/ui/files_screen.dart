@@ -6,6 +6,7 @@ import '../models/files.dart';
 import '../models/images.dart';
 import '../state/files_providers.dart';
 import '../state/gallery_providers.dart';
+import '../state/sync_controller.dart';
 import '../state/gallery_source.dart';
 import 'file_details_sheet.dart';
 import 'file_row.dart';
@@ -281,6 +282,7 @@ class _FolderContentsView extends ConsumerWidget {
 
     return RefreshIndicator(
       onRefresh: () async {
+        await ref.read(librarySyncProvider).sync();
         ref.invalidate(folderContentsProvider(parentId));
         try {
           await ref.read(folderContentsProvider(parentId).future);

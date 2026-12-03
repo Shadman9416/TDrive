@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/files_providers.dart';
 import '../state/home_providers.dart';
+import '../state/sync_controller.dart';
 import 'albums_screen.dart';
 import 'files_screen.dart';
 import 'home_screen.dart';
@@ -20,7 +21,32 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Start live sync and pull anything added since the drive was last read.
+    ref.read(librarySyncProvider).sync();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final sync = ref.read(librarySyncProvider);
+    if (state == AppLifecycleState.resumed) {
+      sync.sync();
+    } else if (state == AppLifecycleState.paused) {
+      sync.pause();
+    }
+  }
+
   // Tabs are built on first visit so launch doesn't fire every request at once.
   final _visited = <int>{0};
 

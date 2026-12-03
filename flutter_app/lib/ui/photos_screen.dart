@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/bridge_client.dart';
 import '../models/images.dart';
 import '../state/gallery_providers.dart';
+import '../state/sync_controller.dart';
 import '../state/gallery_source.dart';
 import 'media_grid.dart';
 import 'viewer_screen.dart';
@@ -98,6 +99,8 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // New items arrived: rebuild the grid from the refreshed library.
+    ref.listen(libraryVersionProvider, (_, _) => _load());
     final session = ref.watch(imageSessionProvider);
     Widget body;
     if (_loading) {

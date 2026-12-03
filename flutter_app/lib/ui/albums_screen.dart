@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/bridge_client.dart';
 import '../models/gallery.dart';
 import '../state/gallery_providers.dart';
+import '../state/sync_controller.dart';
 import 'album_screen.dart';
 import 'theme.dart';
 
@@ -42,6 +43,7 @@ class AlbumsScreen extends ConsumerWidget {
 
           return RefreshIndicator(
             onRefresh: () async {
+              await ref.read(librarySyncProvider).sync();
               ref.invalidate(albumsProvider);
               try {
                 await ref.read(albumsProvider.future);

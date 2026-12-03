@@ -940,3 +940,12 @@ func PersonalChannelID() int64 {
 	id, _ := auth.LoadConfig()
 	return id
 }
+
+// SyncChannel pulls new messages for channelID (0 = the active drive) into the
+// local projection, so a mobile client can refresh on demand.
+func (e *Engine) SyncChannel(ctx context.Context, channelID int64) error {
+	if e == nil || e.lifecycle == nil {
+		return fmt.Errorf("sync engine not ready")
+	}
+	return e.lifecycle.SyncChannel(ctx, channelID)
+}

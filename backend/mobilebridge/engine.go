@@ -237,6 +237,11 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 		root.Handle("/v1/downloads", dm)
 		root.Handle("/v1/downloads/", dm)
 	}
+	if sp, ok := eng.(syncProvider); ok {
+		sm := NewSyncMux(sp, eng.ActiveChannelID)
+		root.Handle("/v1/sync", sm)
+		root.Handle("/v1/sync/", sm)
+	}
 	if cp, ok := eng.(cacheProvider); ok {
 		root.Handle("/v1/cache", NewCacheMux(cp.Cache()))
 		root.Handle("/v1/cache/", NewCacheMux(cp.Cache()))

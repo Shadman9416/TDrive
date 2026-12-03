@@ -49,6 +49,14 @@ abstract class CacheApi {
   Future<void> clearCache();
 }
 
+abstract class SyncApi {
+  /// Starts background syncing and pulls new items from Telegram now.
+  Future<void> syncNow();
+
+  /// Stops background syncing (app in the background).
+  Future<void> pauseSync();
+}
+
 abstract class DriveApi {
   Future<DriveState> prepareDrive();
   Future<List<DriveCandidate>> candidates();
@@ -91,6 +99,7 @@ class BridgeClient
         CacheApi,
         MediaApi,
         FilesApi,
+        SyncApi,
         DownloadsApi {
   final Dio _dio;
   final String _baseUrl;
@@ -168,6 +177,12 @@ class BridgeClient
   @override
   Future<CacheUsage> cacheUsage() async =>
       CacheUsage.fromJson(await _getJson('/v1/cache'));
+
+  @override
+  Future<void> syncNow() => _post('/v1/sync', const {});
+
+  @override
+  Future<void> pauseSync() => _post('/v1/sync/pause', const {});
 
   @override
   Future<void> clearCache() => _post('/v1/cache/clear', const {});

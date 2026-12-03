@@ -7,6 +7,7 @@ import 'state/download_controller.dart';
 import 'state/files_providers.dart';
 import 'state/gallery_providers.dart';
 import 'state/session.dart';
+import 'state/sync_controller.dart';
 import 'ui/root_gate.dart';
 import 'ui/theme.dart';
 
@@ -26,6 +27,7 @@ void main() {
         driveApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
         cacheApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
         mediaApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
+        syncApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
         filesApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
         downloadsApiProvider.overrideWith(
           (ref) => ref.watch(bridgeClientProvider),
