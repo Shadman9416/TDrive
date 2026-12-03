@@ -72,7 +72,11 @@ class AlbumsScreen extends ConsumerWidget {
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(albumsProvider);
-              await ref.read(albumsProvider.future);
+              try {
+                await ref.read(albumsProvider.future);
+              } catch (_) {
+                // error state is rendered by the screen itself
+              }
             },
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),

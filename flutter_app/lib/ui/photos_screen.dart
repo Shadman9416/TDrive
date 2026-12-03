@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/bridge_client.dart';
+import '../models/images.dart';
 import '../state/gallery_providers.dart';
 import '../state/gallery_source.dart';
 import 'media_grid.dart';
@@ -14,13 +15,28 @@ Future<void> openMainViewer(
   int index,
 ) async {
   final api = ref.read(galleryApiProvider);
-  final session = await ref.read(imageSessionProvider.future);
-  final tl = await api.timeline();
-  if (!context.mounted) return;
-  final source = GallerySource(
-    timeline: tl,
-    loadPage: (cursor, limit) => api.page(cursor: cursor, limit: limit),
-  );
+  final messenger = ScaffoldMessenger.of(context);
+  final GallerySource source;
+  final ImageSession session;
+  try {
+    session = await ref.read(imageSessionProvider.future);
+    final tl = await api.timeline();
+    source = GallerySource(
+      timeline: tl,
+      loadPage: (cursor, limit) => api.page(cursor: cursor, limit: limit),
+    );
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(e is BridgeException ? e.message : 'Could not open'),
+      ),
+    );
+    return;
+  }
+  if (!context.mounted) {
+    source.dispose();
+    return;
+  }
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) =>

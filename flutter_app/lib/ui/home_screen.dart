@@ -60,7 +60,11 @@ class HomeScreen extends ConsumerWidget {
             ref.invalidate(albumsProvider);
             ref.invalidate(timelineProvider);
             ref.invalidate(cacheUsageProvider);
-            await ref.read(recentPageProvider.future);
+            try {
+              await ref.read(recentPageProvider.future);
+            } catch (_) {
+              // error state is rendered by the section itself
+            }
           },
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),

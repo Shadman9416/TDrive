@@ -11,8 +11,16 @@ import 'settings_screen.dart';
 import 'theme.dart';
 
 /// Signed-in shell: four tabs behind a floating glass nav bar.
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
+
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  // Tabs are built on first visit so launch doesn't fire every request at once.
+  final _visited = <int>{0};
 
   static const _tabs = [
     (Icons.home_rounded, 'Home'),
@@ -21,9 +29,19 @@ class AppShell extends ConsumerWidget {
     (Icons.settings_rounded, 'Settings'),
   ];
 
+  static const _screens = <Widget Function()>[
+    HomeScreen.new,
+    PhotosScreen.new,
+    AlbumsScreen.new,
+    _settingsTab,
+  ];
+
+  static Widget _settingsTab() => const SettingsScreen(embedded: true);
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final index = ref.watch(shellTabProvider);
+    _visited.add(index);
     return PopScope(
       canPop: index == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -33,11 +51,9 @@ class AppShell extends ConsumerWidget {
         extendBody: true,
         body: IndexedStack(
           index: index,
-          children: const [
-            HomeScreen(),
-            PhotosScreen(),
-            AlbumsScreen(),
-            SettingsScreen(embedded: true),
+          children: [
+            for (var i = 0; i < _screens.length; i++)
+              _visited.contains(i) ? _screens[i]() : const SizedBox.shrink(),
           ],
         ),
         bottomNavigationBar: SafeArea(
@@ -58,31 +74,37 @@ class AppShell extends ConsumerWidget {
                     children: [
                       for (var i = 0; i < _tabs.length; i++)
                         Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(26),
-                            onTap: () =>
-                                ref.read(shellTabProvider.notifier).select(i),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  _tabs[i].$1,
-                                  size: 22,
-                                  color: i == index
-                                      ? AppColors.accent
-                                      : AppColors.muted,
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  _tabs[i].$2,
-                                  style: TextStyle(
-                                    fontSize: 11,
+                          child: Semantics(
+                            button: true,
+                            selected: i == index,
+                            label: _tabs[i].$2,
+                            excludeSemantics: true,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(26),
+                              onTap: () =>
+                                  ref.read(shellTabProvider.notifier).select(i),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    _tabs[i].$1,
+                                    size: 22,
                                     color: i == index
-                                        ? Colors.white
+                                        ? AppColors.accent
                                         : AppColors.muted,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    _tabs[i].$2,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: i == index
+                                          ? Colors.white
+                                          : AppColors.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
