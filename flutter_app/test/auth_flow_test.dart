@@ -24,6 +24,9 @@ class _FakeAuthApi implements AuthApi {
   Future<void> saveSetup(int apiId, String apiHash) async {}
 
   @override
+  Future<void> logout() async {}
+
+  @override
   Future<void> submitPhone(String phone) async {
     if (phoneError != null) {
       throw phoneError!;

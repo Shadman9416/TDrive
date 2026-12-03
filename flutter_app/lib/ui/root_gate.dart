@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/bridge_client.dart';
@@ -62,6 +63,9 @@ class _SessionGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
+    if (session.signedOut) {
+      return const SignedOutScreen();
+    }
 
     final Widget screen = switch (session.phase) {
       SessionPhase.needsSetup => const SetupScreen(),
@@ -86,6 +90,36 @@ class _SessionGate extends ConsumerWidget {
           child: SafeArea(bottom: false, child: LinearProgressIndicator()),
         ),
       ],
+    );
+  }
+}
+
+class SignedOutScreen extends StatelessWidget {
+  const SignedOutScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Signed out. Close and reopen the app.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () => SystemNavigator.pop(),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

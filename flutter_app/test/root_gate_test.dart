@@ -38,6 +38,9 @@ class _FakeAuthApi implements AuthApi {
   Future<void> submitPhone(String phone) async {}
 
   @override
+  Future<void> logout() async {}
+
+  @override
   Future<void> submitCode(String code) async {}
 
   @override

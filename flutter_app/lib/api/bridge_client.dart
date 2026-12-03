@@ -39,6 +39,7 @@ abstract class AuthApi {
   Future<void> submitPhone(String phone);
   Future<void> submitCode(String code);
   Future<void> submitPassword(String password);
+  Future<void> logout();
 }
 
 abstract class CacheApi {
@@ -155,6 +156,9 @@ class BridgeClient
   @override
   Future<void> submitPassword(String password) =>
       _post('/v1/auth/password', {'password': password});
+
+  @override
+  Future<void> logout() => _post('/v1/auth/logout', {'mode': 'full'});
 
   @override
   Future<DriveState> prepareDrive() async =>

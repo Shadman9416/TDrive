@@ -5,40 +5,12 @@ import '../api/bridge_client.dart';
 import '../models/gallery.dart';
 import '../state/gallery_providers.dart';
 import 'album_screen.dart';
+import 'settings_screen.dart';
 
 String albumTitle(GalleryFolder f) => f.name.isEmpty ? 'All photos' : f.name;
 
 class AlbumsScreen extends ConsumerWidget {
   const AlbumsScreen({super.key});
-
-  Future<void> _clearCache(BuildContext context, WidgetRef ref) async {
-    final api = ref.read(cacheApiProvider);
-    final usage = await api.cacheUsage();
-    if (!context.mounted) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Clear thumbnail cache?'),
-        content: Text(
-          'Using ${usage.label}. Thumbnails will download again when needed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await api.clearCache();
-      ref.invalidate(albumsProvider);
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,14 +22,11 @@ class AlbumsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Albums'),
         actions: [
-          PopupMenuButton<String>(
-            onSelected: (_) => _clearCache(context, ref),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'clear',
-                child: Text('Clear thumbnail cache'),
-              ),
-            ],
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            ),
           ),
         ],
       ),

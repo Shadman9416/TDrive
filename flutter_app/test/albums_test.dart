@@ -161,20 +161,18 @@ void main() {
     final c = FakeCache();
     await t.pumpWidget(host(FakeGallery([folder('f1', 'Trip', 3, 1)]), c));
     await t.pumpAndSettle();
-    await t.tap(find.byType(PopupMenuButton<String>));
+    await t.tap(find.byIcon(Icons.settings));
     await t.pumpAndSettle();
-    await t.tap(find.text('Clear thumbnail cache'));
+    await t.tap(find.text('Clear'));
     await t.pumpAndSettle();
     expect(find.textContaining('Using 42 MB'), findsOneWidget);
     await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
     expect(c.clears, 0);
 
-    await t.tap(find.byType(PopupMenuButton<String>));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Clear thumbnail cache'));
-    await t.pumpAndSettle();
     await t.tap(find.text('Clear'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Clear').last);
     await t.pumpAndSettle();
     expect(c.clears, 1);
   });

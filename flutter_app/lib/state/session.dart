@@ -35,6 +35,7 @@ class SessionState {
   final String hint;
   final List<DriveCandidate> candidates;
   final SetupStatus? setup; // non-null while a drive is being set up
+  final bool signedOut;
 
   const SessionState({
     this.phase = SessionPhase.needsPhone,
@@ -44,6 +45,7 @@ class SessionState {
     this.hint = '',
     this.candidates = const [],
     this.setup,
+    this.signedOut = false,
   });
 
   SessionState copyWith({
@@ -54,6 +56,7 @@ class SessionState {
     String? hint,
     List<DriveCandidate>? candidates,
     Object? setup = _unset,
+    bool? signedOut,
   }) {
     return SessionState(
       phase: phase ?? this.phase,
@@ -63,6 +66,7 @@ class SessionState {
       hint: hint ?? this.hint,
       candidates: candidates ?? this.candidates,
       setup: identical(setup, _unset) ? this.setup : setup as SetupStatus?,
+      signedOut: signedOut ?? this.signedOut,
     );
   }
 }
@@ -71,6 +75,7 @@ class SessionNotifier extends Notifier<SessionState> {
   static const int _maxPollAttempts = 40;
 
   Duration pollInterval = const Duration(milliseconds: 500);
+  bool _switchingDrive = false;
 
   @override
   SessionState build() {
@@ -109,6 +114,7 @@ class SessionNotifier extends Notifier<SessionState> {
 
   Future<void> selectDrive(int id) => _run(() async {
     final previousPhase = state.phase;
+    _switchingDrive = false;
     await ref.read(driveApiProvider).selectDrive(id);
     await _watchSetup();
     await _pollUntilChanged(previousPhase);
@@ -116,9 +122,26 @@ class SessionNotifier extends Notifier<SessionState> {
 
   Future<void> createDrive() => _run(() async {
     final previousPhase = state.phase;
+    _switchingDrive = false;
     await ref.read(driveApiProvider).createDrive();
     await _watchSetup();
     await _pollUntilChanged(previousPhase);
+  });
+
+  Future<void> switchDrive() => _run(() async {
+    _switchingDrive = true;
+    final candidates = await ref.read(driveApiProvider).candidates();
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      phase: SessionPhase.needsDrive,
+      candidates: candidates,
+    );
+  });
+
+  Future<void> signOut() => _run(() async {
+    await ref.read(authApiProvider).logout();
+    if (!ref.mounted) return;
+    state = state.copyWith(signedOut: true);
   });
 
   /// Follows the background drive setup until it finishes. There is no time
@@ -248,7 +271,7 @@ class SessionNotifier extends Notifier<SessionState> {
     final drive = await driveApi.prepareDrive();
     if (!ref.mounted) return null;
 
-    if (drive.isReady) {
+    if (drive.isReady && !_switchingDrive) {
       state = state.copyWith(
         phase: SessionPhase.ready,
         error: null,
