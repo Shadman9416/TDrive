@@ -84,6 +84,7 @@ class FilesScreen extends ConsumerWidget {
     final contents = ref.watch(sortedFolderContentsProvider(parentId));
     final sessionAsync = ref.watch(imageSessionProvider);
     final thumbBuilder = ref.watch(thumbnailBuilderProvider);
+    final mode = ref.watch(filesViewModeProvider);
 
     final session = switch (sessionAsync) {
       AsyncData(:final value) => value,
@@ -94,6 +95,21 @@ class FilesScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Files'),
         actions: [
+          IconButton(
+            icon: Icon(
+              mode == FilesViewMode.list
+                  ? Icons.grid_view_rounded
+                  : Icons.view_list_rounded,
+            ),
+            tooltip: mode == FilesViewMode.list ? 'Gallery view' : 'List view',
+            onPressed: () => ref
+                .read(filesViewModeProvider.notifier)
+                .set(
+                  mode == FilesViewMode.list
+                      ? FilesViewMode.gallery
+                      : FilesViewMode.list,
+                ),
+          ),
           IconButton(
             icon: const Icon(Icons.sort_rounded),
             tooltip: 'Sort',
@@ -135,6 +151,7 @@ class FilesScreen extends ConsumerWidget {
                   ),
                 ),
                 data: (data) => _FolderContentsView(
+                  mode: mode,
                   parentId: parentId,
                   contents: data,
                   session: session,
@@ -246,8 +263,10 @@ class _FolderContentsView extends ConsumerWidget {
   final ImageSession? session;
   final ThumbnailBuilder thumbBuilder;
   final void Function(DriveFile file)? onFileTap;
+  final FilesViewMode mode;
 
   const _FolderContentsView({
+    required this.mode,
     required this.parentId,
     required this.contents,
     required this.session,
@@ -282,6 +301,75 @@ class _FolderContentsView extends ConsumerWidget {
                   ),
                 ),
               ],
+            )
+          : mode == FilesViewMode.gallery
+          ? GridView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 120),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 4,
+              ),
+              itemCount: totalCount,
+              itemBuilder: (context, index) {
+                if (index < folderCount) {
+                  final folder = contents.folders[index];
+                  return _GridTile(
+                    label: folder.name,
+                    semantics: 'Folder ${folder.name}',
+                    onTap: () => ref
+                        .read(folderPathProvider.notifier)
+                        .push(folder.id, folder.name),
+                    child: const Icon(
+                      Icons.folder_rounded,
+                      size: 44,
+                      color: AppColors.accent,
+                    ),
+                  );
+                }
+                final file = contents.files[index - folderCount];
+                final isMedia = file.isPhoto || file.isVideo;
+                void open() {
+                  if (onFileTap != null) {
+                    onFileTap!(file);
+                  } else {
+                    openFileOrViewer(context, ref, file, contents.files);
+                  }
+                }
+
+                if (isMedia && session != null) {
+                  return _GridTile(
+                    semantics:
+                        '${file.isVideo ? 'Video' : 'Photo'} ${file.name}',
+                    onTap: open,
+                    badge: file.isVideo
+                        ? const Icon(
+                            Icons.play_arrow_rounded,
+                            size: 16,
+                            color: Colors.white,
+                          )
+                        : null,
+                    child: SizedBox.expand(
+                      child: thumbBuilder(
+                        context,
+                        session!.thumbnailUrlFor(file.msgId, file.revision),
+                        isVideo: file.isVideo,
+                      ),
+                    ),
+                  );
+                }
+                return _GridTile(
+                  label: file.name,
+                  semantics: file.name,
+                  onTap: open,
+                  child: Icon(
+                    fileIconFor(file.extension),
+                    size: 40,
+                    color: AppColors.muted,
+                  ),
+                );
+              },
             )
           : ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -469,6 +557,72 @@ class _SortKeyRow extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One square cell of the gallery view: a thumbnail or an icon, with an
+/// optional name underneath for items that have no picture.
+class _GridTile extends StatelessWidget {
+  final Widget child;
+  final String? label;
+  final String semantics;
+  final Widget? badge;
+  final VoidCallback onTap;
+
+  const _GridTile({
+    required this.child,
+    required this.semantics,
+    required this.onTap,
+    this.label,
+    this.badge,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semantics,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: AppColors.surface),
+              if (label == null) child else Center(child: child),
+              if (label != null)
+                Positioned(
+                  left: 6,
+                  right: 6,
+                  bottom: 6,
+                  child: Text(
+                    label!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, color: AppColors.text),
+                  ),
+                ),
+              if (badge != null)
+                Positioned(
+                  left: 6,
+                  bottom: 6,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: badge,
+                  ),
+                ),
+            ],
           ),
         ),
       ),

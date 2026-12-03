@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/bridge_client.dart';
 import '../models/files.dart';
@@ -145,3 +146,44 @@ final sortedFolderContentsProvider = Provider.autoDispose
           .watch(folderContentsProvider(parentId))
           .whenData((c) => sortDriveContents(c, sort));
     });
+
+/// How the Files tab lays out a folder.
+enum FilesViewMode { list, gallery }
+
+const _viewModeKey = 'files_view_mode';
+
+/// The chosen [FilesViewMode]; starts as list and restores the saved choice.
+class FilesViewModeNotifier extends Notifier<FilesViewMode> {
+  bool _touched = false;
+
+  @override
+  FilesViewMode build() {
+    _restore();
+    return FilesViewMode.list;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_viewModeKey);
+      if (!ref.mounted || _touched) return;
+      if (saved == FilesViewMode.gallery.name) state = FilesViewMode.gallery;
+    } catch (_) {
+      // No storage: the choice just won't survive a restart.
+    }
+  }
+
+  Future<void> set(FilesViewMode mode) async {
+    _touched = true;
+    state = mode;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_viewModeKey, mode.name);
+    } catch (_) {}
+  }
+}
+
+final filesViewModeProvider =
+    NotifierProvider<FilesViewModeNotifier, FilesViewMode>(
+      FilesViewModeNotifier.new,
+    );

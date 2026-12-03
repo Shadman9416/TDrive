@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tdrive_flutter/api/bridge_client.dart';
 import 'package:tdrive_flutter/models/files.dart';
 import 'package:tdrive_flutter/models/images.dart';
@@ -192,6 +193,63 @@ void main() {
   });
 
   group('FilesScreen', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    testWidgets('gallery view toggles to a grid and back, and is remembered', (
+      t,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = FakeFilesApi({
+        '': DriveContents(
+          folders: const [DriveFolder(id: 'f1', name: 'Work')],
+          files: [
+            _file(msgId: 1, name: 'notes.txt'),
+            _file(msgId: 2, name: 'pic.jpg'),
+          ],
+        ),
+      });
+      await t.pumpWidget(_host(api));
+      await t.pumpAndSettle();
+      expect(find.byType(GridView), findsNothing);
+
+      await t.tap(find.byTooltip('Gallery view'));
+      await t.pumpAndSettle();
+      expect(find.byType(GridView), findsOneWidget);
+      expect(find.text('Work'), findsOneWidget);
+      expect(find.text('notes.txt'), findsOneWidget);
+      expect(find.text('1.5 KB · 3 Dec 2026'), findsNothing); // no list rows
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('files_view_mode'), 'gallery');
+
+      await t.tap(find.byTooltip('List view'));
+      await t.pumpAndSettle();
+      expect(find.byType(GridView), findsNothing);
+      expect(prefs.getString('files_view_mode'), 'list');
+    });
+
+    testWidgets('starts in gallery view when that was saved', (t) async {
+      SharedPreferences.setMockInitialValues({'files_view_mode': 'gallery'});
+      final api = FakeFilesApi({
+        '': DriveContents(files: [_file(msgId: 1, name: 'notes.txt')]),
+      });
+      await t.pumpWidget(_host(api));
+      await t.pumpAndSettle();
+      expect(find.byType(GridView), findsOneWidget);
+    });
+
+    testWidgets('tapping a grid tile opens the file', (t) async {
+      SharedPreferences.setMockInitialValues({'files_view_mode': 'gallery'});
+      DriveFile? tapped;
+      final api = FakeFilesApi({
+        '': DriveContents(files: [_file(msgId: 1, name: 'notes.txt')]),
+      });
+      await t.pumpWidget(_host(api, onFileTap: (f) => tapped = f));
+      await t.pumpAndSettle();
+      await t.tap(find.text('notes.txt'));
+      expect(tapped?.msgId, 1);
+    });
+
     testWidgets('root list shows folders before files', (t) async {
       final api = FakeFilesApi({
         '': DriveContents(
