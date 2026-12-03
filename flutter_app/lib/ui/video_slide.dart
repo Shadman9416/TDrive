@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +38,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
   MediaApi? _mediaApi;
   MediaStream? _stream;
   VideoPlayerController? _controller;
+  Uint8List? _posterBytes;
 
   @override
   void didUpdateWidget(VideoSlide oldWidget) {
@@ -59,6 +61,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
     _mediaApi = null;
     final controller = _controller;
     _controller = null;
+    _posterBytes = null;
     _opening = false;
     _error = false;
 
@@ -99,6 +102,18 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
         return;
       }
       _stream = stream;
+
+      if (stream.thumbnailUrl.isNotEmpty) {
+        final fetcher = ref.read(thumbnailFetcherProvider);
+        fetcher
+            .fetchUrl(stream.thumbnailUrl)
+            .then((bytes) {
+              if (mounted && _stream == stream) {
+                setState(() => _posterBytes = bytes);
+              }
+            })
+            .catchError((_) {});
+      }
 
       final factory =
           widget.factory ?? (uri) => VideoPlayerController.networkUrl(uri);
@@ -178,6 +193,11 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
 
     final controller = _controller;
     if (controller != null && controller.value.isInitialized) {
+      final showPoster =
+          _posterBytes != null &&
+          controller.value.position == Duration.zero &&
+          !controller.value.isPlaying;
+
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -190,6 +210,10 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
         child: Stack(
           alignment: Alignment.center,
           children: [
+            if (showPoster)
+              Positioned.fill(
+                child: Image.memory(_posterBytes!, fit: BoxFit.cover),
+              ),
             Center(
               child: AspectRatio(
                 aspectRatio: controller.value.aspectRatio == 0
@@ -268,7 +292,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
         alignment: Alignment.center,
         children: [
           Positioned.fill(
-            child: NetworkThumb(url: thumbUrl, fetcher: fetcher),
+            child: NetworkThumb(url: thumbUrl, fetcher: fetcher, isVideo: true),
           ),
           Container(
             color: Colors.black26,

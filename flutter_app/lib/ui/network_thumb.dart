@@ -13,12 +13,14 @@ class NetworkThumb extends StatefulWidget {
   final String url;
   final ThumbnailFetcher fetcher;
   final Duration startDelay;
+  final bool isVideo;
 
   const NetworkThumb({
     super.key,
     required this.url,
     required this.fetcher,
     this.startDelay = const Duration(milliseconds: 150),
+    this.isVideo = false,
   });
 
   @override
@@ -88,10 +90,13 @@ class _NetworkThumbState extends State<NetworkThumb> {
         fit: BoxFit.cover,
         cacheWidth: 256,
         gaplessPlayback: true,
-        errorBuilder: (_, _, _) => const BrokenTile(),
+        errorBuilder: (_, _, _) =>
+            widget.isVideo ? const VideoPlaceholderTile() : const BrokenTile(),
       );
     }
-    if (_failed) return const BrokenTile();
+    if (_failed) {
+      return widget.isVideo ? const VideoPlaceholderTile() : const BrokenTile();
+    }
     return ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
     );
@@ -104,5 +109,14 @@ class BrokenTile extends StatelessWidget {
   Widget build(BuildContext context) => ColoredBox(
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
     child: const Center(child: Icon(Icons.broken_image_outlined, size: 20)),
+  );
+}
+
+class VideoPlaceholderTile extends StatelessWidget {
+  const VideoPlaceholderTile({super.key});
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+    color: Colors.black87,
+    child: Center(child: Icon(Icons.videocam, size: 24, color: Colors.white70)),
   );
 }

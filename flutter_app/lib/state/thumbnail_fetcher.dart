@@ -63,6 +63,8 @@ class ThumbnailFetcher extends ChangeNotifier {
     return b;
   }
 
+  Future<Uint8List> fetchUrl(String url) => fetch(url, CancelToken());
+
   Future<Uint8List> fetch(String url, CancelToken cancel) async {
     final hit = cached(url);
     if (hit != null) return hit;

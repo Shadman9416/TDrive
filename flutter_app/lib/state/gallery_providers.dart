@@ -40,8 +40,12 @@ final thumbnailFetcherProvider = Provider<ThumbnailFetcher>((ref) {
 /// Production thumbnails. Tests override this so no network is touched.
 final thumbnailBuilderProvider = Provider<ThumbnailBuilder>((ref) {
   final fetcher = ref.read(thumbnailFetcherProvider);
-  return (context, url, {required isVideo}) =>
-      NetworkThumb(key: ValueKey(url), url: url, fetcher: fetcher);
+  return (context, url, {required isVideo}) => NetworkThumb(
+    key: ValueKey(url),
+    url: url,
+    fetcher: fetcher,
+    isVideo: isVideo,
+  );
 });
 
 /// Fetches a fresh image capability when thumbnails start failing (expired
