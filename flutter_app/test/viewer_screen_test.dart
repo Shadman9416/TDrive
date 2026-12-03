@@ -432,7 +432,7 @@ void main() {
     await settle(t);
     await settle(t);
 
-    expect(find.text('Could not load photo'), findsOneWidget);
+    expect(find.textContaining('Could not load photo'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
 }

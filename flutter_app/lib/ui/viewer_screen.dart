@@ -206,6 +206,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
   bool _fullRes = false;
   bool _failed = false;
   bool _is410 = false;
+  int? _errorStatus;
 
   @override
   void initState() {
@@ -280,6 +281,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
     setState(() {
       _failed = true;
       _is410 = originalError?.status == 410;
+      _errorStatus = originalError?.status;
     });
   }
 
@@ -300,7 +302,9 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _is410 ? 'Photo changed' : 'Could not load photo',
+              _is410
+                  ? 'Photo changed'
+                  : 'Could not load photo${_errorStatus == null ? '' : ' (error $_errorStatus)'}',
               style: const TextStyle(color: Colors.white),
             ),
             const SizedBox(height: 16),
