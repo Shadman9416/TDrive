@@ -222,8 +222,8 @@ void main() {
     await settle(t);
 
     expect(find.textContaining('3 / 5'), findsOneWidget);
-    // Glass top bar: file name as the title, detail line under it.
-    expect(find.text('p2.jpg'), findsOneWidget);
+    // Glass top bar: one label, no file name.
+    expect(find.text('p2.jpg'), findsNothing);
     expect(find.textContaining('1 B'), findsOneWidget);
     expect(find.byTooltip('Close'), findsOneWidget);
   });

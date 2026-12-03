@@ -66,18 +66,12 @@ class GlassIconButton extends StatelessWidget {
   }
 }
 
-/// Top bar: glass back button, file name and a one-line detail.
+/// Top bar: glass back button and a one-line position / size label.
 class ViewerTopBar extends StatelessWidget {
-  final String title;
-  final String subtitle;
+  final String label;
   final VoidCallback onClose;
 
-  const ViewerTopBar({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.onClose,
-  });
+  const ViewerTopBar({super.key, required this.label, required this.onClose});
 
   @override
   Widget build(BuildContext context) {
@@ -102,33 +96,19 @@ class ViewerTopBar extends StatelessWidget {
                 onPressed: onClose,
               ),
               Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xB0FFFFFF),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text,
+                  ),
                 ),
               ),
-              // Keeps the title optically centred against the back button.
+              // Keeps the title centred against the back button.
               const SizedBox(width: 44),
             ],
           ),

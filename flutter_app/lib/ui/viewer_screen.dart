@@ -115,8 +115,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               left: 0,
               right: 0,
               child: ViewerTopBar(
-                title: _title(),
-                subtitle: _subtitle(),
+                label: _label(),
                 onClose: () => Navigator.of(context).pop(),
               ),
             ),
@@ -125,9 +124,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     );
   }
 
-  String _title() => widget.source.peek(_currentIndex)?.name ?? '';
-
-  String _subtitle() {
+  String _label() {
     final item = widget.source.peek(_currentIndex);
     final pos = '${_currentIndex + 1} / ${widget.source.totalCount}';
     return item == null ? pos : '$pos · ${formatBytes(item.size)}';
