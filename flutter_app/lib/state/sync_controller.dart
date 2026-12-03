@@ -54,6 +54,15 @@ class LibrarySync {
     return true;
   }
 
+  /// For pull-to-refresh: waits for the sync but only briefly, so a slow
+  /// Telegram never leaves the spinner hanging. The sync keeps running and
+  /// refreshes the screens itself when it finishes.
+  Future<void> syncForRefresh() async {
+    try {
+      await sync().timeout(const Duration(seconds: 15));
+    } catch (_) {}
+  }
+
   /// Stops background syncing; best effort.
   Future<void> pause() async {
     try {

@@ -57,7 +57,7 @@ class HomeScreen extends ConsumerWidget {
           color: AppColors.accent,
           backgroundColor: AppColors.surface,
           onRefresh: () async {
-            await ref.read(librarySyncProvider).sync();
+            await ref.read(librarySyncProvider).syncForRefresh();
             ref.invalidate(recentPageProvider);
             ref.invalidate(albumsProvider);
             ref.invalidate(timelineProvider);

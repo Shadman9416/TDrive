@@ -282,7 +282,7 @@ class _FolderContentsView extends ConsumerWidget {
 
     return RefreshIndicator(
       onRefresh: () async {
-        await ref.read(librarySyncProvider).sync();
+        await ref.read(librarySyncProvider).syncForRefresh();
         ref.invalidate(folderContentsProvider(parentId));
         try {
           await ref.read(folderContentsProvider(parentId).future);

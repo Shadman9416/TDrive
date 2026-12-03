@@ -43,7 +43,7 @@ class AlbumsScreen extends ConsumerWidget {
 
           return RefreshIndicator(
             onRefresh: () async {
-              await ref.read(librarySyncProvider).sync();
+              await ref.read(librarySyncProvider).syncForRefresh();
               ref.invalidate(albumsProvider);
               try {
                 await ref.read(albumsProvider.future);

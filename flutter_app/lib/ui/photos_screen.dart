@@ -65,15 +65,24 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     final api = ref.read(galleryApiProvider);
     try {
       final tl = await api.timeline();
       if (!mounted) return;
+      final current = _source?.timeline;
+      if (silent &&
+          current != null &&
+          current.generation == tl.generation &&
+          current.totalCount == tl.totalCount) {
+        return; // nothing new: keep the grid and its scroll position
+      }
       _source?.dispose();
       setState(() {
         _source = GallerySource(
@@ -83,7 +92,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || silent) return; // a quiet refresh never replaces the grid
       setState(() {
         _error = e;
         _loading = false;
@@ -100,7 +109,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
   @override
   Widget build(BuildContext context) {
     // New items arrived: rebuild the grid from the refreshed library.
-    ref.listen(libraryVersionProvider, (_, _) => _load());
+    ref.listen(libraryVersionProvider, (_, _) => _load(silent: true));
     final session = ref.watch(imageSessionProvider);
     Widget body;
     if (_loading) {

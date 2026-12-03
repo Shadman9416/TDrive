@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tdrive_flutter/api/bridge_client.dart';
@@ -56,4 +58,32 @@ void main() {
     await c.read(librarySyncProvider).pause();
     expect(api.pauses, 1);
   });
+
+  test('refresh stops waiting after 15s but the sync still finishes', () async {
+    final api = _SlowSync();
+    final c = ProviderContainer(
+      overrides: [syncApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(c.dispose);
+    fakeAsyncCheck:
+    {
+      final done = c.read(librarySyncProvider).syncForRefresh();
+      var returned = false;
+      done.then((_) => returned = true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(returned, isFalse); // still within the wait
+      api.finish();
+      await done;
+      expect(c.read(libraryVersionProvider), 1);
+    }
+  });
+}
+
+class _SlowSync implements SyncApi {
+  final _c = Completer<void>();
+  void finish() => _c.complete();
+  @override
+  Future<void> syncNow() => _c.future;
+  @override
+  Future<void> pauseSync() async {}
 }
