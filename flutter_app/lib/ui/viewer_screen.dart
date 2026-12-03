@@ -11,6 +11,7 @@ import '../state/gallery_providers.dart';
 import '../state/gallery_source.dart';
 import '../state/thumbnail_fetcher.dart';
 import 'video_slide.dart';
+import 'viewer_chrome.dart';
 
 class VideoPagePlaceholder extends StatelessWidget {
   final GalleryItem item;
@@ -113,35 +114,23 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               top: 0,
               left: 0,
               right: 0,
-              child: AppBar(
-                backgroundColor: Colors.transparent,
-                flexibleSpace: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xAA000000), Color(0x00000000)],
-                    ),
-                  ),
-                ),
-                foregroundColor: Colors.white,
-                title: Text(
-                  '${_currentIndex + 1} / ${widget.source.totalCount}',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                leading: IconButton(
-                  tooltip: 'Close',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
+              child: ViewerTopBar(
+                title: _title(),
+                subtitle: _subtitle(),
+                onClose: () => Navigator.of(context).pop(),
               ),
             ),
         ],
       ),
     );
+  }
+
+  String _title() => widget.source.peek(_currentIndex)?.name ?? '';
+
+  String _subtitle() {
+    final item = widget.source.peek(_currentIndex);
+    final pos = '${_currentIndex + 1} / ${widget.source.totalCount}';
+    return item == null ? pos : '$pos · ${formatBytes(item.size)}';
   }
 
   Widget buildVideoPage(GalleryItem item, int index) {

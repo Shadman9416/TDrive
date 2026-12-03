@@ -10,6 +10,7 @@ import 'package:tdrive_flutter/models/images.dart';
 import 'package:tdrive_flutter/state/gallery_providers.dart';
 import 'package:tdrive_flutter/state/gallery_source.dart';
 import 'package:tdrive_flutter/state/thumbnail_fetcher.dart';
+import 'package:tdrive_flutter/ui/viewer_chrome.dart';
 import 'package:tdrive_flutter/ui/viewer_screen.dart';
 
 GalleryTimeline tl(int total) => GalleryTimeline(
@@ -220,7 +221,18 @@ void main() {
     );
     await settle(t);
 
-    expect(find.text('3 / 5'), findsOneWidget);
+    expect(find.textContaining('3 / 5'), findsOneWidget);
+    // Glass top bar: file name as the title, detail line under it.
+    expect(find.text('p2.jpg'), findsOneWidget);
+    expect(find.textContaining('1 B'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+  });
+
+  test('formatBytes picks a readable unit', () {
+    expect(formatBytes(900), '900 B');
+    expect(formatBytes(1536), '1.5 KB');
+    expect(formatBytes(86 * 1024 * 1024), '86.0 MB');
+    expect(formatBytes(3 * 1024 * 1024 * 1024), '3.0 GB');
   });
 
   testWidgets('swiping advances the counter', (t) async {
@@ -233,14 +245,14 @@ void main() {
       host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
     );
     await settle(t);
-    expect(find.text('1 / 5'), findsOneWidget);
+    expect(find.textContaining('1 / 5'), findsOneWidget);
 
     await t.drag(find.byType(PageView), const Offset(-700, 0));
     await t.pump(const Duration(milliseconds: 100));
     await t.pump(const Duration(milliseconds: 600));
     await settle(t);
 
-    expect(find.text('2 / 5'), findsOneWidget);
+    expect(find.textContaining('2 / 5'), findsOneWidget);
   });
 
   testWidgets('page whose peek is null shows a spinner and requests it', (

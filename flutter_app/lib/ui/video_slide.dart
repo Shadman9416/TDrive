@@ -11,6 +11,8 @@ import '../models/images.dart';
 import '../models/media.dart';
 import '../state/gallery_providers.dart';
 import 'network_thumb.dart';
+import 'theme.dart';
+import 'viewer_chrome.dart';
 
 typedef VideoControllerFactory = VideoPlayerController Function(Uri url);
 
@@ -190,6 +192,13 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
     }
   }
 
+  TextStyle _timeStyle(Color c) => TextStyle(
+    color: c,
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
   String _formatDuration(Duration d) {
     final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
@@ -291,6 +300,14 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
                 ),
               ),
             ),
+          if (!value.isPlaying && !value.isBuffering && _scrubMs == null)
+            Center(
+              child: GlassPlayButton(
+                key: const Key('video_center_play'),
+                playing: false,
+                onPressed: _togglePlay,
+              ),
+            ),
           if (value.isBuffering)
             const Center(
               child: CircularProgressIndicator(
@@ -310,7 +327,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
                   colors: [Color(0x00000000), Color(0xDD000000)],
                 ),
               ),
-              padding: const EdgeInsets.fromLTRB(14, 28, 14, 14),
+              padding: const EdgeInsets.fromLTRB(18, 40, 18, 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -318,9 +335,14 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
                     height: 32,
                     child: SliderTheme(
                       data: SliderTheme.of(context).copyWith(
-                        trackHeight: 3,
+                        trackHeight: 5,
+                        activeTrackColor: AppColors.accent,
+                        inactiveTrackColor: const Color(0x33FFFFFF),
+                        thumbColor: Colors.white,
+                        overlayColor: const Color(0x335A8DFF),
+                        trackShape: const RoundedRectSliderTrackShape(),
                         thumbShape: const RoundSliderThumbShape(
-                          enabledThumbRadius: 7,
+                          enabledThumbRadius: 9,
                         ),
                         overlayShape: const RoundSliderOverlayShape(
                           overlayRadius: 18,
@@ -345,21 +367,29 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
                   ),
                   Row(
                     children: [
+                      Text(
+                        _formatDuration(
+                          Duration(milliseconds: _scrubMs ?? posMs),
+                        ),
+                        style: _timeStyle(AppColors.text),
+                      ),
+                      const Spacer(),
                       IconButton(
                         key: const Key('video_play_toggle'),
                         tooltip: 'Play or pause',
                         icon: Icon(
-                          value.isPlaying ? Icons.pause : Icons.play_arrow,
+                          value.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
                           color: Colors.white,
+                          size: 28,
                         ),
                         onPressed: _togglePlay,
                       ),
+                      const Spacer(),
                       Text(
-                        '${_formatDuration(Duration(milliseconds: _scrubMs ?? posMs))} / ${_formatDuration(value.duration)}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                        ),
+                        _formatDuration(value.duration),
+                        style: _timeStyle(const Color(0xA0FFFFFF)),
                       ),
                     ],
                   ),
@@ -388,11 +418,9 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
             alignment: Alignment.center,
             child: _opening
                 ? const CircularProgressIndicator(color: Colors.white)
-                : const Icon(
-                    Icons.play_circle_fill,
-                    size: 64,
-                    color: Colors.white,
+                : const GlassPlayButton(
                     key: Key('video_play_button'),
+                    playing: false,
                   ),
           ),
         ],
