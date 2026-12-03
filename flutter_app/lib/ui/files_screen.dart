@@ -6,6 +6,7 @@ import '../models/files.dart';
 import '../models/images.dart';
 import '../state/files_providers.dart';
 import '../state/gallery_providers.dart';
+import 'file_details_sheet.dart';
 import 'file_row.dart';
 import 'theme.dart';
 
@@ -275,7 +276,13 @@ class _FolderContentsView extends ConsumerWidget {
                             color: AppColors.muted,
                           )
                         : null,
-                    onTap: onFileTap == null ? null : () => onFileTap!(file),
+                    onTap: () {
+                      if (onFileTap != null) {
+                        onFileTap!(file);
+                      } else {
+                        showFileDetailsSheet(context, file);
+                      }
+                    },
                   );
                 }
 

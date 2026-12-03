@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api/bridge_client.dart';
 import 'bridge/launcher.dart';
+import 'state/download_controller.dart';
 import 'state/files_providers.dart';
 import 'state/gallery_providers.dart';
 import 'state/session.dart';
@@ -26,6 +27,9 @@ void main() {
         cacheApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
         mediaApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
         filesApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
+        downloadsApiProvider.overrideWith(
+          (ref) => ref.watch(bridgeClientProvider),
+        ),
       ],
       child: MaterialApp(
         title: 'TDrive Flutter',

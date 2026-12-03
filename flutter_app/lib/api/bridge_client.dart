@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/auth.dart';
 import '../models/cache.dart';
+import '../models/downloads.dart';
 import '../models/drives.dart';
 import '../models/files.dart';
 import '../models/gallery.dart';
@@ -70,8 +71,27 @@ abstract class FilesApi {
   Future<int> storageUsed();
 }
 
+/// File download endpoints.
+abstract class DownloadsApi {
+  /// Starts a download for [msgId] and returns the download identifier.
+  Future<String> startDownload(int msgId);
+
+  /// Returns the current status for download [id].
+  Future<DownloadStatus> downloadStatus(String id);
+
+  /// Cancels download [id].
+  Future<void> cancelDownload(String id);
+}
+
 class BridgeClient
-    implements GalleryApi, AuthApi, DriveApi, CacheApi, MediaApi, FilesApi {
+    implements
+        GalleryApi,
+        AuthApi,
+        DriveApi,
+        CacheApi,
+        MediaApi,
+        FilesApi,
+        DownloadsApi {
   final Dio _dio;
   final String _baseUrl;
   final String _token;
@@ -220,6 +240,30 @@ class BridgeClient
     final json = await _getJson('/v1/files/storage');
     return (json['used_bytes'] as num?)?.toInt() ?? 0;
   }
+
+  @override
+  Future<String> startDownload(int msgId) async {
+    final json = await _getJson(
+      '/v1/downloads',
+      method: 'POST',
+      payload: {'msg_id': msgId},
+    );
+    final id = json['id'] as String?;
+    if (id == null || id.isEmpty) {
+      throw const BridgeException('network', 'Cannot reach the TDrive engine');
+    }
+    return id;
+  }
+
+  @override
+  Future<DownloadStatus> downloadStatus(String id) async =>
+      DownloadStatus.fromJson(
+        await _getJson('/v1/downloads/${Uri.encodeComponent(id)}'),
+      );
+
+  @override
+  Future<void> cancelDownload(String id) =>
+      _post('/v1/downloads/${Uri.encodeComponent(id)}/cancel', const {});
 
   Future<void> _post(String path, Map<String, dynamic> body) =>
       _getJson(path, method: 'POST', payload: body);
