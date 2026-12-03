@@ -11,6 +11,7 @@ import '../state/gallery_providers.dart';
 import '../state/gallery_source.dart';
 import '../state/thumbnail_fetcher.dart';
 import 'network_thumb.dart';
+import 'video_slide.dart';
 
 class VideoPagePlaceholder extends StatelessWidget {
   final GalleryItem item;
@@ -94,7 +95,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (item.isVideo) {
-                  return buildVideoPage(item);
+                  return buildVideoPage(item, index);
                 }
                 return _PhotoPage(
                   item: item,
@@ -130,8 +131,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     );
   }
 
-  Widget buildVideoPage(GalleryItem item) {
-    return VideoPagePlaceholder(item: item);
+  Widget buildVideoPage(GalleryItem item, int index) {
+    return VideoSlide(
+      item: item,
+      session: widget.session,
+      active: index == _currentIndex,
+    );
   }
 }
 
