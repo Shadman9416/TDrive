@@ -11,7 +11,6 @@ import (
 	"TDrive/backend/core"
 	"TDrive/backend/datadir"
 	"TDrive/backend/processlock"
-	fileservice "TDrive/backend/services/file"
 	"TDrive/backend/thumbnail"
 )
 
@@ -55,19 +54,19 @@ type logoutProvider interface{ LogoutBackend }
 type coreEngine struct {
 	*core.Engine
 	GalleryReader
-	lock    *processlock.Lock
-	tracker *LoginTracker
-	images  *coreImages
-	media   *coreMedia
+	lock      *processlock.Lock
+	tracker   *LoginTracker
+	images    *coreImages
+	media     *coreMedia
 	thumbs    *thumbnail.Cache
 	setup     *SetupRunner
 	downloads *DownloadManager
 }
 
-func (c *coreEngine) Images() ImageBackend       { return c.images }
-func (c *coreEngine) Media() MediaBackend        { return c.media }
-func (c *coreEngine) Files() FilesReader         { return c.Engine.ReadService() }
-func (c *coreEngine) Cache() CacheBackend        { return c.thumbs }
+func (c *coreEngine) Images() ImageBackend        { return c.images }
+func (c *coreEngine) Media() MediaBackend         { return c.media }
+func (c *coreEngine) Files() FilesReader          { return c.Engine.ReadService() }
+func (c *coreEngine) Cache() CacheBackend         { return c.thumbs }
 func (c *coreEngine) Downloads() *DownloadManager { return c.downloads }
 
 func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
