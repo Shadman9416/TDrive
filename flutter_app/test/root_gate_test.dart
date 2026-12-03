@@ -8,6 +8,7 @@ import 'package:tdrive_flutter/models/auth.dart';
 import 'package:tdrive_flutter/models/drives.dart';
 import 'package:tdrive_flutter/models/gallery.dart';
 import 'package:tdrive_flutter/state/session.dart';
+import 'package:tdrive_flutter/ui/app_shell.dart';
 import 'package:tdrive_flutter/ui/root_gate.dart';
 
 class _FakeAuthApi implements AuthApi {
@@ -220,8 +221,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Albums'), findsOneWidget);
-    expect(find.text('No albums yet'), findsOneWidget);
+    expect(find.byType(AppShell), findsOneWidget);
+    expect(find.text('Photos'), findsWidgets);
   });
 
   testWidgets('signed in with selection_required shows drive picker', (

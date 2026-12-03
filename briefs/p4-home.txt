@@ -1,0 +1,27 @@
+TASK: create ONE new file flutter_app/lib/ui/home_screen.dart (Flutter, Riverpod 3, Dart). Do not edit any other file.
+You cannot run commands; the orchestrator runs format/analyze/tests. Do NOT run any shell commands; only create/edit the file. Do NOT read other files; everything you need is below. Do NOT commit.
+
+GOAL: Home tab of a Telegram-backed photo gallery, dark glass style. Only use data the app already has.
+
+API you may use (all exist already):
+- import '../api/bridge_client.dart';   // BridgeException, timelineProvider: FutureProvider.autoDispose<GalleryTimeline> (has int totalCount)
+- import '../models/gallery.dart';      // GalleryItem{name,size,msgId,uploadTime(unix seconds),bool isVideo}, GalleryPage{List<GalleryItem> items}, GalleryFolder{folderId,name,itemCount,coverMsgId(>0 means has cover)}
+- import '../models/images.dart';       // ImageSession{ String thumbnailUrl(GalleryItem), String coverUrl(GalleryFolder) }
+- import '../state/gallery_providers.dart'; // imageSessionProvider: FutureProvider<ImageSession>; albumsProvider: FutureProvider.autoDispose<List<GalleryFolder>>; thumbnailBuilderProvider: Provider<Widget Function(BuildContext, String url, {required bool isVideo})>
+- import '../state/home_providers.dart'; // recentPageProvider: FutureProvider.autoDispose<GalleryPage> (newest 24 items); shellTabProvider: NotifierProvider<ShellTab,int> with .notifier.select(int) (0 Home,1 Photos,2 Albums,3 Settings)
+- import 'photos_screen.dart' show openMainViewer;  // Future<void> openMainViewer(BuildContext, WidgetRef, int index) opens the viewer at that index of the newest-first main timeline
+- import 'albums_screen.dart' show albumTitle;      // String albumTitle(GalleryFolder)
+- import 'album_screen.dart';            // AlbumScreen({required GalleryFolder folder})
+- import 'settings_screen.dart' show cacheUsageProvider; // FutureProvider.autoDispose<CacheUsage>; CacheUsage{int usedBytes,int maxBytes,int entries,String label}
+- import 'theme.dart';  // AppColors.bg/surface/surface2/border/text/muted/accent/danger
+
+WIDGET: `class HomeScreen extends ConsumerWidget { const HomeScreen({super.key}); @override Widget build(BuildContext context, WidgetRef ref) }` (two-arg build is required).
+Layout: Scaffold with SafeArea and a RefreshIndicator over a CustomScrollView (AlwaysScrollableScrollPhysics). onRefresh invalidates recentPageProvider, albumsProvider, timelineProvider, cacheUsageProvider and awaits recentPageProvider.future. Bottom padding 110 so the floating nav bar never covers the last card.
+Sections top to bottom:
+1. Header: greeting by local hour ("Good morning" <12, "Good afternoon" <18, else "Good evening") in 28pt bold, tight letter spacing; subtitle in muted 13pt: "${totalCount} items" from timelineProvider (show "Loading..." while loading, nothing on error).
+2. "Recent" section title row with a "See all" TextButton that calls ref.read(shellTabProvider.notifier).select(1). Below: horizontal ListView, height 132, 12 newest items from recentPageProvider (take first 12), each a 132x132 ClipRRect radius 16 thumbnail built with thumbnailBuilderProvider and imageSessionProvider's session.thumbnailUrl(item); video items get a small pill at bottom-left (black 50% alpha, play_arrow icon 14, radius 99). Tap -> openMainViewer(context, ref, index). Loading: row of 4 surface2 rounded placeholder boxes. Error: muted text "Could not load recent photos" + TextButton "Retry" that invalidates recentPageProvider. Empty: muted text "No photos yet".
+3. "Videos" section (only if at least one video among the loaded recent items): same strip style, only the videos, index passed to openMainViewer must be the item's index in the recent list (newest-first, same as main timeline).
+4. "Albums" section title row with "See all" (select(2)). Horizontal list, height 170, cards 130 wide: cover (radius 20, 130x130, thumb via session.coverUrl(f) when f.coverMsgId > 0 else a surface2 box with Icons.photo_album_outlined), name (albumTitle, 14pt w600, 1 line ellipsis) and "${itemCount} items" muted 12pt. Tap -> Navigator.push MaterialPageRoute(AlbumScreen(folder: f)). Loading/error/empty handled like above ("No albums yet").
+5. Storage card: surface color, radius 20, 1px AppColors.border, padding 16, tap -> select(3). Title "Thumbnail cache", value from cacheUsageProvider ("${u.label} · ${u.entries} entries"), and a slim 8pt rounded progress bar of usedBytes/maxBytes (guard maxBytes==0), accent color on surface2 track. Loading -> "Loading..."; error -> "Unavailable".
+Section titles: 18pt w700, AppColors.text. Page horizontal padding 20. Use const where possible, no new packages, no deprecated APIs (use withValues(alpha:) not withOpacity).
+Keep it under ~400 lines; split private widgets (_Section, _Strip, _AlbumCard, _StorageCard) in the same file.

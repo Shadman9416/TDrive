@@ -303,8 +303,14 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
             left: 0,
             right: 0,
             child: Container(
-              color: Colors.black54,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00000000), Color(0xDD000000)],
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(14, 28, 14, 14),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [

@@ -1,0 +1,99 @@
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../state/home_providers.dart';
+import 'albums_screen.dart';
+import 'home_screen.dart';
+import 'photos_screen.dart';
+import 'settings_screen.dart';
+import 'theme.dart';
+
+/// Signed-in shell: four tabs behind a floating glass nav bar.
+class AppShell extends ConsumerWidget {
+  const AppShell({super.key});
+
+  static const _tabs = [
+    (Icons.home_rounded, 'Home'),
+    (Icons.grid_view_rounded, 'Photos'),
+    (Icons.photo_album_rounded, 'Albums'),
+    (Icons.settings_rounded, 'Settings'),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = ref.watch(shellTabProvider);
+    return PopScope(
+      canPop: index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) ref.read(shellTabProvider.notifier).select(0);
+      },
+      child: Scaffold(
+        extendBody: true,
+        body: IndexedStack(
+          index: index,
+          children: const [
+            HomeScreen(),
+            PhotosScreen(),
+            AlbumsScreen(),
+            SettingsScreen(embedded: true),
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Container(
+                  height: 66,
+                  decoration: BoxDecoration(
+                    color: AppColors.glass,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: const Color(0x14FFFFFF)),
+                  ),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < _tabs.length; i++)
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(26),
+                            onTap: () =>
+                                ref.read(shellTabProvider.notifier).select(i),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  _tabs[i].$1,
+                                  size: 22,
+                                  color: i == index
+                                      ? AppColors.accent
+                                      : AppColors.muted,
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  _tabs[i].$2,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: i == index
+                                        ? Colors.white
+                                        : AppColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

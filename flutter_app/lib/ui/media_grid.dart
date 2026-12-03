@@ -78,9 +78,10 @@ class _MediaGridState extends ConsumerState<MediaGrid> {
                 child: GridView.builder(
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 4,
-                    mainAxisSpacing: 2,
-                    crossAxisSpacing: 2,
+                    mainAxisSpacing: 3,
+                    crossAxisSpacing: 3,
                   ),
+                  padding: const EdgeInsets.fromLTRB(3, 0, 3, 110),
                   itemCount: source.totalCount,
                   itemBuilder: (context, index) {
                     final item = source.peek(index);
@@ -88,29 +89,47 @@ class _MediaGridState extends ConsumerState<MediaGrid> {
                       WidgetsBinding.instance.addPostFrameCallback(
                         (_) => source.request(index),
                       );
-                      return ColoredBox(color: placeholder);
+                      return ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: ColoredBox(color: placeholder),
+                      );
                     }
                     return GestureDetector(
                       onTap: () => widget.onTap?.call(index, item),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          thumb(
-                            context,
-                            widget.session.thumbnailUrl(item),
-                            isVideo: item.isVideo,
-                          ),
-                          if (item.isVideo)
-                            const Positioned(
-                              right: 4,
-                              bottom: 4,
-                              child: Icon(
-                                Icons.play_circle_fill,
-                                size: 20,
-                                color: Colors.white,
-                              ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            thumb(
+                              context,
+                              widget.session.thumbnailUrl(item),
+                              isVideo: item.isVideo,
                             ),
-                        ],
+                            if (item.isVideo)
+                              Positioned(
+                                left: 6,
+                                bottom: 6,
+                                child: Container(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    4,
+                                    3,
+                                    8,
+                                    3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: const Icon(
+                                    Icons.play_arrow_rounded,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     );
                   },

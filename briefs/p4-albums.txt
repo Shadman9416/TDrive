@@ -1,0 +1,13 @@
+TASK: rewrite ONE existing file, flutter_app/lib/ui/albums_screen.dart, restyled only. Edit nothing else. You cannot run commands; the orchestrator runs analyze/tests. Do NOT run any shell commands; only edit the file. Do NOT read other files; facts are below. Do NOT commit.
+
+KEEP EXACTLY (other code and tests depend on these):
+- top-level `String albumTitle(GalleryFolder f) => f.name.isEmpty ? 'All photos' : f.name;`
+- `class AlbumsScreen extends ConsumerWidget { const AlbumsScreen({super.key}); build(BuildContext, WidgetRef) }`
+- imports: material, flutter_riverpod, '../api/bridge_client.dart' (BridgeException), '../models/gallery.dart' (GalleryFolder{folderId,name,itemCount,coverMsgId}), '../state/gallery_providers.dart' (albumsProvider FutureProvider.autoDispose<List<GalleryFolder>>, imageSessionProvider, thumbnailBuilderProvider: thumb(context, url, isVideo: false)), 'album_screen.dart' (AlbumScreen(folder: f)). REMOVE the settings import and the settings AppBar action (Settings is now a tab).
+- Texts: 'Albums' title, 'No albums yet', 'Retry', '${f.itemCount} items'. Pull-to-refresh invalidates albumsProvider and awaits albumsProvider.future. Session cover url: session.data.coverUrl(f) (use session.maybeWhen as the current code does: data: (s) => f.coverMsgId > 0 ? thumb(context, s.coverUrl(f), isVideo: false) : const _NoCover(), orElse: _NoCover).
+
+NEW LOOK (dark glass kit): colors via `import 'theme.dart';` AppColors.surface/surface2/border/text/muted/accent.
+- AppBar title 'Albums' (theme already styles it large), subtitle not needed.
+- Replace the 2-col GridView with a staggered 2-column masonry: split albums alternately into two columns (even index -> left, odd -> right) inside a SingleChildScrollView (AlwaysScrollableScrollPhysics) with padding fromLTRB(18, 4, 18, 110); each column is a Column with 16px gaps; cover heights vary by index pattern [190, 140, 170, 130] (cycle by album index).
+- Card: cover ClipRRect radius 22 at the given height (full column width), then name (14pt, w600, 1 line, ellipsis, 8px above) and item count (12pt, AppColors.muted). Whole card in InkWell/GestureDetector -> push AlbumScreen. Cover placeholder _NoCover uses AppColors.surface2 with Icons.photo_album_outlined muted.
+- Error state: same text + 'Retry' button as before. Loading spinner as before.

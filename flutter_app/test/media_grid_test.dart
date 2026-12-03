@@ -88,7 +88,7 @@ void main() {
     await t.pumpWidget(host(MediaGrid(source: s, session: session)));
     await t.pump();
     await t.pump();
-    expect(find.byIcon(Icons.play_circle_fill), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
     s.dispose();
   });
 

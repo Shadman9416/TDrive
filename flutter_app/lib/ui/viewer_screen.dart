@@ -69,7 +69,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFF05060A),
       body: Stack(
         children: [
           GestureDetector(
@@ -115,10 +115,23 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               left: 0,
               right: 0,
               child: AppBar(
-                backgroundColor: Colors.black54,
+                backgroundColor: Colors.transparent,
+                flexibleSpace: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xAA000000), Color(0x00000000)],
+                    ),
+                  ),
+                ),
                 foregroundColor: Colors.white,
                 title: Text(
                   '${_currentIndex + 1} / ${widget.source.totalCount}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 leading: IconButton(
                   tooltip: 'Close',

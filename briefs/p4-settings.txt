@@ -1,0 +1,10 @@
+TASK: restyle ONE existing file, flutter_app/lib/ui/settings_screen.dart. Edit nothing else. You cannot run commands. Do NOT run any shell commands; only edit the file. Do NOT read other files. Do NOT commit.
+
+KEEP EXACTLY: providers packageInfoProvider and cacheUsageProvider, `_clearCache` method and its dialog texts, class `SettingsScreen` with `final bool embedded` + `const SettingsScreen({super.key, this.embedded = false})`, the signedOut early return to `SignedOutScreen()`, all visible texts ('Settings', 'Thumbnail Cache', 'Clear', 'Switch Drive', 'Choose a different personal drive or channel', 'Sign Out', 'Log out from Telegram session', 'Sign out?' dialog + its texts, 'App Version', 'Rate-limit pauses this session'), all onTap/onPressed behaviors (switchDrive then pop only when !embedded, sign-out confirm dialog then signOut), and `automaticallyImplyLeading: !embedded` on the AppBar.
+
+NEW LOOK (dark glass kit, `import 'theme.dart';` gives AppColors.bg/surface/surface2/border/text/muted/accent/danger):
+- Body: ListView with padding fromLTRB(18, 4, 18, 110) and three groups, each a Container(color AppColors.surface, radius 20, 1px AppColors.border) holding its rows separated by Divider(height: 1, color AppColors.border):
+  1. 'Storage' group label (11pt uppercase, letterSpacing 1.0, muted, w600, margin 18/4/8) then a card with the Thumbnail Cache row (value text + the existing OutlinedButton 'Clear' shaped as a pill: StadiumBorder, white 30% border, white text).
+  2. 'Account' group label then a card with 'Switch Drive' row (leading 36x36 rounded-12 surface2 box with Icons.swap_horiz_rounded 18) and 'Sign Out' row (same leading box, Icons.logout_rounded, danger color for icon and title).
+  3. 'About' group label then a card with 'App Version' and 'Rate-limit pauses this session' rows.
+- Each row is a ListTile-like with 36x36 leading icon box, title 14pt w600, subtitle 12pt muted, trailing chevron (Icons.chevron_right, muted) where it was tappable.

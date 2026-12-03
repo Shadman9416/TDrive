@@ -6,6 +6,7 @@ import 'bridge/launcher.dart';
 import 'state/gallery_providers.dart';
 import 'state/session.dart';
 import 'ui/root_gate.dart';
+import 'ui/theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,11 +27,7 @@ void main() {
       ],
       child: MaterialApp(
         title: 'TDrive Flutter',
-        theme: ThemeData(
-          colorSchemeSeed: Colors.indigo,
-          brightness: Brightness.dark,
-          useMaterial3: true,
-        ),
+        theme: buildTheme(),
         home: const RootGate(),
       ),
     ),

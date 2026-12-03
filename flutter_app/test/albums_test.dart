@@ -7,6 +7,7 @@ import 'package:tdrive_flutter/models/gallery.dart';
 import 'package:tdrive_flutter/models/images.dart';
 import 'package:tdrive_flutter/state/gallery_providers.dart';
 import 'package:tdrive_flutter/ui/albums_screen.dart';
+import 'package:tdrive_flutter/ui/settings_screen.dart';
 
 GalleryItem it(int i) => GalleryItem(
   name: 'p$i.jpg',
@@ -91,17 +92,18 @@ class FakeCache implements CacheApi {
   Future<void> clearCache() async => clears++;
 }
 
-Widget host(FakeGallery g, FakeCache c) => ProviderScope(
-  overrides: [
-    galleryApiProvider.overrideWithValue(g),
-    cacheApiProvider.overrideWithValue(c),
-    thumbnailBuilderProvider.overrideWithValue(
-      (context, url, {required isVideo}) =>
-          ColoredBox(key: ValueKey(url), color: Colors.teal),
-    ),
-  ],
-  child: const MaterialApp(home: AlbumsScreen()),
-);
+Widget host(FakeGallery g, FakeCache c, {Widget home = const AlbumsScreen()}) =>
+    ProviderScope(
+      overrides: [
+        galleryApiProvider.overrideWithValue(g),
+        cacheApiProvider.overrideWithValue(c),
+        thumbnailBuilderProvider.overrideWithValue(
+          (context, url, {required isVideo}) =>
+              ColoredBox(key: ValueKey(url), color: Colors.teal),
+        ),
+      ],
+      child: MaterialApp(home: home),
+    );
 
 void main() {
   testWidgets('lists albums with names, counts and covers', (t) async {
@@ -159,9 +161,13 @@ void main() {
     t,
   ) async {
     final c = FakeCache();
-    await t.pumpWidget(host(FakeGallery([folder('f1', 'Trip', 3, 1)]), c));
-    await t.pumpAndSettle();
-    await t.tap(find.byIcon(Icons.settings));
+    await t.pumpWidget(
+      host(
+        FakeGallery([folder('f1', 'Trip', 3, 1)]),
+        c,
+        home: const SettingsScreen(embedded: true),
+      ),
+    );
     await t.pumpAndSettle();
     await t.tap(find.text('Clear'));
     await t.pumpAndSettle();
