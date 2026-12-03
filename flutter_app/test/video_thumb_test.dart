@@ -143,11 +143,6 @@ class FakeController extends VideoPlayerController {
     value = value.copyWith(isPlaying: false);
     notifyListeners();
   }
-
-  @override
-  Future<void> dispose() async {
-    super.dispose();
-  }
 }
 
 void main() {

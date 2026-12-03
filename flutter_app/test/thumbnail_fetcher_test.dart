@@ -11,12 +11,12 @@ import 'package:tdrive_flutter/ui/network_thumb.dart';
 
 typedef Responder = Future<ResponseBody> Function(RequestOptions o, int n);
 
-class _Adapter implements HttpClientAdapter {
+class FakeAdapter implements HttpClientAdapter {
   final Responder respond;
   final urls = <String>[];
   int inFlight = 0;
   int maxInFlight = 0;
-  _Adapter(this.respond);
+  FakeAdapter(this.respond);
 
   @override
   Future<ResponseBody> fetch(
@@ -121,7 +121,7 @@ ResponseBody status(int code, {String? retryAfter}) => ResponseBody.fromBytes(
 );
 
 ThumbnailFetcher mk(
-  _Adapter a, {
+  FakeAdapter a, {
   int max = 6,
   VoidCallback? expired,
   int mem = 600,
@@ -138,7 +138,7 @@ ThumbnailFetcher mk(
 
 void main() {
   test('never more than maxConcurrent requests at once', () async {
-    final a = _Adapter((o, n) async {
+    final a = FakeAdapter((o, n) async {
       await Future<void>.delayed(const Duration(milliseconds: 10));
       return ok();
     });
@@ -154,7 +154,7 @@ void main() {
     '429 pauses ALL loading for Retry-After, then retries and succeeds',
     () async {
       var first = true;
-      final a = _Adapter((o, n) async {
+      final a = FakeAdapter((o, n) async {
         if (first) {
           first = false;
           return status(429, retryAfter: '3');
@@ -178,7 +178,7 @@ void main() {
     var n429 = 0;
     final sentWhilePaused = <int>[];
     late ThumbnailFetcher f;
-    final a = _Adapter((o, n) async {
+    final a = FakeAdapter((o, n) async {
       if (o.uri.path == '/a' && n429 == 0) {
         n429++;
         return status(429, retryAfter: '10'); // 100ms scaled
@@ -199,7 +199,7 @@ void main() {
   test(
     'gives up after maxAttempts of 429 instead of looping forever',
     () async {
-      final a = _Adapter((o, n) async => status(429, retryAfter: '1'));
+      final a = FakeAdapter((o, n) async => status(429, retryAfter: '1'));
       final f = mk(a);
       await expectLater(
         f.fetch('http://x/a', CancelToken()),
@@ -213,7 +213,7 @@ void main() {
 
   test('cancelled while queued: never reaches the engine', () async {
     final gate = Completer<void>();
-    final a = _Adapter((o, n) async {
+    final a = FakeAdapter((o, n) async {
       await gate.future;
       return ok();
     });
@@ -231,7 +231,7 @@ void main() {
 
   test('410 reports an expired session once per failure', () async {
     var expired = 0;
-    final a = _Adapter((o, n) async => status(410));
+    final a = FakeAdapter((o, n) async => status(410));
     final f = mk(a, expired: () => expired++);
     await expectLater(
       f.fetch('http://x/a', CancelToken()),
@@ -241,7 +241,7 @@ void main() {
   });
 
   test('repeat requests are served from memory, memory is bounded', () async {
-    final a = _Adapter((o, n) async => ok());
+    final a = FakeAdapter((o, n) async => ok());
     final f = mk(a, mem: 3);
     for (final u in ['a', 'b', 'c']) {
       await f.fetch('http://x/$u', CancelToken());
@@ -254,7 +254,7 @@ void main() {
   });
 
   testWidgets('tile scrolled away before the delay sends nothing', (t) async {
-    final a = _Adapter((o, n) async => ok());
+    final a = FakeAdapter((o, n) async => ok());
     final f = mk(a);
     await t.pumpWidget(
       MaterialApp(
@@ -270,7 +270,7 @@ void main() {
   testWidgets('tile shows the image once loaded and a broken tile on failure', (
     t,
   ) async {
-    final good = _Adapter((o, n) async => ok());
+    final good = FakeAdapter((o, n) async => ok());
     await t.runAsync(() async {});
     final f = mk(good);
     await t.pumpWidget(
@@ -285,7 +285,7 @@ void main() {
     await t.pump();
     expect(find.byType(Image), findsOneWidget);
 
-    final bad = _Adapter((o, n) async => status(404));
+    final bad = FakeAdapter((o, n) async => status(404));
     final f2 = mk(bad);
     await t.pumpWidget(
       MaterialApp(

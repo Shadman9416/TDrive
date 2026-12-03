@@ -22,12 +22,12 @@ class _Auth implements AuthApi {
 }
 
 /// A drive whose setup takes many polls, with a rate-limit pause in the middle.
-class _SlowDrive implements DriveApi {
+class SlowDrive implements DriveApi {
   final List<SetupStatus> script;
   int polls = 0;
   bool ready = false;
   bool started = false;
-  _SlowDrive(this.script);
+  SlowDrive(this.script);
 
   @override
   Future<DriveState> prepareDrive() async => DriveState(
@@ -66,7 +66,7 @@ SetupStatus run(int done, {int wait = 0}) => SetupStatus(
   waitSeconds: wait,
 );
 
-ProviderContainer make(_SlowDrive d) => ProviderContainer(
+ProviderContainer make(SlowDrive d) => ProviderContainer(
   overrides: [
     authApiProvider.overrideWithValue(_Auth()),
     driveApiProvider.overrideWithValue(d),
@@ -76,7 +76,7 @@ ProviderContainer make(_SlowDrive d) => ProviderContainer(
 
 void main() {
   test('setup of any length is followed to the end (no 40-poll cap)', () async {
-    final d = _SlowDrive([
+    final d = SlowDrive([
       for (var i = 0; i < 300; i++) run(i * 3),
       const SetupStatus(state: 'done'),
     ]);
@@ -92,7 +92,7 @@ void main() {
   });
 
   test('failure is surfaced with its message and can be retried', () async {
-    final d = _SlowDrive([
+    final d = SlowDrive([
       run(10),
       const SetupStatus(state: 'failed', error: 'sync: boom'),
     ]);
@@ -120,7 +120,7 @@ void main() {
   });
 
   testWidgets('screen shows progress and the rate-limit pause', (t) async {
-    final d = _SlowDrive([
+    final d = SlowDrive([
       run(100),
       run(400, wait: 20),
       run(900),

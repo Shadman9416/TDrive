@@ -26,6 +26,7 @@ class GallerySource extends ChangeNotifier {
   bool _stale = false;
   Object? _error;
 
+  // ignore: prefer_initializing_formals
   GallerySource({
     required this.timeline,
     required PageLoader loadPage,

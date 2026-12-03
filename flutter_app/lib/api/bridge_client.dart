@@ -117,7 +117,7 @@ class BridgeClient
   }) async => GalleryPage.fromJson(
     await _getJson(
       '/v1/gallery/folder/${_folderPath(folderId)}/page',
-      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
+      queryParameters: {'limit': limit, 'cursor': ?cursor},
     ),
   );
 

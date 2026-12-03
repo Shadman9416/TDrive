@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,10 +46,12 @@ class FakeMediaApi implements MediaApi {
   int closeCalls = 0;
   final List<String> closedTokens = [];
   Object? openError;
+  Completer<void>? openGate;
 
   @override
   Future<MediaStream> openMedia(int msgId) async {
     openCalls++;
+    if (openGate != null) await openGate!.future;
     if (openError != null) throw openError!;
     return testStream;
   }
@@ -278,4 +282,42 @@ void main() {
     await settle(t);
     expect(media.openCalls, 2);
   });
+
+  testWidgets(
+    'swipe away and back while openMedia is pending closes the stale stream',
+    (t) async {
+      final media = FakeMediaApi()..openGate = Completer<void>();
+      var created = 0;
+
+      Widget buildSlide(bool active) => host(
+        VideoSlide(
+          item: testItem,
+          session: testSession,
+          active: active,
+          factory: (url) {
+            created++;
+            return CountingController(url);
+          },
+        ),
+        mediaApi: media,
+      );
+
+      await t.pumpWidget(buildSlide(true));
+      await settle(t);
+      await t.tap(find.byKey(const Key('video_play_button')));
+      await t.pump();
+      expect(media.openCalls, 1);
+
+      await t.pumpWidget(buildSlide(false));
+      await settle(t);
+      await t.pumpWidget(buildSlide(true));
+      await settle(t);
+      media.openGate!.complete();
+      await settle(t);
+
+      expect(created, 0, reason: 'stale open must not start playback');
+      expect(media.closeCalls, 1);
+      expect(media.closedTokens, [testStream.token]);
+    },
+  );
 }
