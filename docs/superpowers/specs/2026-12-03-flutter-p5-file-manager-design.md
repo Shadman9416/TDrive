@@ -3,7 +3,7 @@
 Status: approved 2026-12-03; search removed at Shadman's request. Every "call" below is Cody's (Shadman delegated technical choices).
 
 ## Intent
-The original app has a drive file manager (folders, files, sort, search). The Flutter app has only the gallery.
+The original app has a drive file manager (folders, files, sort). The Flutter app has only the gallery.
 Add the same file manager, in stages. This is step 1: look around the drive and get files out of it.
 Nothing in step 1 changes the drive, so a bug cannot lose or damage his files.
 
@@ -44,7 +44,7 @@ New routes behind the existing token auth, same style as `gallery.go`:
   (already likely present), `open_filex` or `share_plus` (one of them; pick at implementation). Cancel stops the stream.
 
 ### Data / rate limits
-- Folder listing and search read the local projection (SQLite), not Telegram, so they cost no Telegram calls.
+- Folder listing reads the local projection (SQLite), not Telegram, so they cost no Telegram calls.
 - Only thumbnails and file bytes touch Telegram; both go through the existing limiter.
 
 ## Risks
@@ -55,7 +55,7 @@ New routes behind the existing token auth, same style as `gallery.go`:
 
 ## Gates
 - Go: `go test ./backend/mobilebridge/...` with fake FilesReader; `go vet`.
-- Flutter: `flutter analyze`, `flutter test` (fake API: nested folders, sort, search, empty, error, download progress/cancel).
+- Flutter: `flutter analyze`, `flutter test` (fake API: nested folders, sort, empty, error, download progress/cancel).
 - Live check on the VPS desktop bridge binary with curl against the new routes (recorded fixtures only, no real tokens in logs).
 - Mobile: GitHub Actions run green on the exact commit before SHIP. Release with changelog `changelogs/8.md`.
 
