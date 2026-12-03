@@ -305,6 +305,31 @@ void main() {
     expect(a.cancelled, greaterThanOrEqualTo(1));
   });
 
+  testWidgets('the cached thumbnail fills the viewer, not its tiny size', (
+    t,
+  ) async {
+    final s = await loaded(3);
+    addTearDown(s.dispose);
+    final gate = Completer<void>();
+    // Thumbnails answer at once; preview/original hang, so only the thumbnail
+    // is on screen.
+    final a = BlockingAdapter((o, n) async => ok());
+    final dio = Dio()..httpClientAdapter = _ThumbOnly(a, gate);
+    final f = ThumbnailFetcher(dio, waitScale: 0.01);
+    addTearDown(f.dispose);
+    await t.runAsync(() => f.fetch(session.thumbnailUrl(it(0)), CancelToken()));
+
+    await t.pumpWidget(
+      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+    );
+    await settle(t);
+
+    final size = t.getSize(find.byType(Image).first);
+    expect(size.shortestSide, greaterThan(300));
+    gate.complete();
+    await settle(t);
+  });
+
   testWidgets('upgrades to the original photo and keeps it out of the cache', (
     t,
   ) async {
@@ -378,4 +403,24 @@ void main() {
     expect(find.text('Could not load photo'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
+}
+
+/// Answers thumbnail URLs through [inner]; holds every other URL until [gate].
+class _ThumbOnly implements HttpClientAdapter {
+  final BlockingAdapter inner;
+  final Completer<void> gate;
+  _ThumbOnly(this.inner, this.gate);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (!options.uri.path.endsWith('/thumbnail')) await gate.future;
+    return inner.fetch(options, requestStream, cancelFuture);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

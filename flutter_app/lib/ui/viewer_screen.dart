@@ -204,43 +204,38 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
     final token = CancelToken();
     _cancelToken?.cancel('reload');
     _cancelToken = token;
+
+    // Start the real photo at once, in parallel with the preview, so the
+    // preview is only a stopgap and the full image is not queued behind it.
+    // If it is refused (too big, unsupported, offline) the preview stays.
+    if (mounted) setState(() => _loadingFull = true);
+    final fullFuture = fetcher
+        .fetch(widget.session.originalUrl(widget.item), token, remember: false)
+        .then<Uint8List?>((full) {
+          if (mounted && !token.isCancelled) {
+            setState(() {
+              _previewBytes = full;
+              _fullRes = true;
+            });
+          }
+          return full;
+        })
+        .catchError((_) => null);
+
     ThumbnailException? previewError;
     try {
       final bytes = await fetcher.fetch(previewUrl, token);
       if (!mounted || token.isCancelled) return;
-      setState(() => _previewBytes = bytes);
+      if (!_fullRes) setState(() => _previewBytes = bytes);
     } on ThumbnailException catch (e) {
       previewError = e;
     } catch (_) {
       if (!mounted || token.isCancelled) return;
     }
+    await fullFuture;
     if (!mounted || token.isCancelled) return;
-
-    // The engine's "preview" is capped at 1600px and for many photos is only a
-    // slightly larger Telegram thumbnail. Upgrade to the real photo; if that
-    // is refused (too big, unsupported, offline) keep whatever we already show.
-    if (previewError?.status != 410) {
-      setState(() => _loadingFull = true);
-      try {
-        final full = await fetcher.fetch(
-          widget.session.originalUrl(widget.item),
-          token,
-          remember: false,
-        );
-        if (!mounted || token.isCancelled) return;
-        setState(() {
-          _previewBytes = full;
-          _fullRes = true;
-          _loadingFull = false;
-        });
-        return;
-      } catch (_) {
-        if (!mounted || token.isCancelled) return;
-        setState(() => _loadingFull = false);
-      }
-    }
-    if (_previewBytes == null ||
-        (previewError != null && previewError.status == 410)) {
+    setState(() => _loadingFull = false);
+    if (!_fullRes && (_previewBytes == null || previewError?.status == 410)) {
       setState(() {
         _failed = true;
         _is410 = previewError?.status == 410;
@@ -292,11 +287,16 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
       maxScale: 5.0,
       child: Center(
         child: initialBytes != null
-            ? Image.memory(
-                initialBytes,
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                cacheWidth: _fullRes ? 4096 : null,
+            // Fill the page so a small cached thumbnail is scaled up to the
+            // same footprint the full photo will have (no size jump).
+            ? SizedBox.expand(
+                child: Image.memory(
+                  initialBytes,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                  gaplessPlayback: true,
+                  cacheWidth: _fullRes ? 4096 : null,
+                ),
               )
             : NetworkThumb(url: thumbUrl, fetcher: fetcher),
       ),
