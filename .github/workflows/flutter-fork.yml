@@ -9,9 +9,14 @@ on:
     branches: [custom/flutter-gallery]
     paths: ['.github/workflows/flutter-fork.yml']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release number (e.g. 7). Needs flutter_app/changelogs/<n>.md. Empty = build only.'
+        required: false
+        default: ''
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -119,3 +124,16 @@ jobs:
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub release with changelog
+        if: ${{ inputs.version != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          notes="flutter_app/changelogs/${VERSION}.md"
+          test -s "$notes" || { echo "missing $notes" >&2; exit 1; }
+          cp flutter_app/build/app/outputs/flutter-apk/app-release.apk "tdrive-flutter-${VERSION}.apk"
+          gh release create "flutter-v${VERSION}" "tdrive-flutter-${VERSION}.apk" \
+            --target "$GITHUB_SHA" --title "TDrive Flutter ${VERSION}" --notes-file "$notes"
