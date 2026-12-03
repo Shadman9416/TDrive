@@ -42,6 +42,9 @@ type cacheProvider interface{ Cache() CacheBackend }
 // mediaProvider is implemented by engines that can stream video.
 type mediaProvider interface{ Media() MediaBackend }
 
+// filesProvider is implemented by engines that expose the file manager.
+type filesProvider interface{ Files() FilesReader }
+
 // logoutProvider is implemented by engines that can sign the user out.
 type logoutProvider interface{ LogoutBackend }
 
@@ -58,6 +61,7 @@ type coreEngine struct {
 
 func (c *coreEngine) Images() ImageBackend { return c.images }
 func (c *coreEngine) Media() MediaBackend  { return c.media }
+func (c *coreEngine) Files() FilesReader   { return c.Engine.ReadService() }
 func (c *coreEngine) Cache() CacheBackend  { return c.thumbs }
 
 func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
@@ -206,6 +210,9 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 	}
 	if mp, ok := eng.(mediaProvider); ok {
 		root.Handle("/v1/media/", NewMediaMux(mp.Media(), eng.ActiveChannelID))
+	}
+	if fp, ok := eng.(filesProvider); ok {
+		root.Handle("/v1/files/", NewFilesMux(fp.Files(), eng.ActiveChannelID))
 	}
 	if cp, ok := eng.(cacheProvider); ok {
 		root.Handle("/v1/cache", NewCacheMux(cp.Cache()))
