@@ -304,4 +304,78 @@ void main() {
 
     expect(a.cancelled, greaterThanOrEqualTo(1));
   });
+
+  testWidgets('upgrades to the original photo and keeps it out of the cache', (
+    t,
+  ) async {
+    final s = await loaded(3);
+    addTearDown(s.dispose);
+    final a = BlockingAdapter((o, n) async => ok());
+    final f = mk(a);
+    addTearDown(f.dispose);
+
+    await t.pumpWidget(
+      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+    );
+    await settle(t);
+    await settle(t);
+
+    expect(a.urls.any((u) => u.contains('/1000/preview')), isTrue);
+    expect(a.urls.any((u) => u.contains('/1000/original')), isTrue);
+    expect(f.cached(session.originalUrl(it(0))), isNull);
+    expect(find.byKey(const Key('photo_full_loading')), findsNothing);
+  });
+
+  testWidgets('original refused keeps the preview, no error screen', (t) async {
+    final s = await loaded(3);
+    addTearDown(s.dispose);
+    final a = BlockingAdapter(
+      (o, n) async => o.uri.path.endsWith('/original') ? status(413) : ok(),
+    );
+    final f = mk(a);
+    addTearDown(f.dispose);
+
+    await t.pumpWidget(
+      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+    );
+    await settle(t);
+    await settle(t);
+
+    expect(find.text('Could not load photo'), findsNothing);
+    expect(find.byType(Image), findsWidgets);
+  });
+
+  testWidgets('preview 404 but original works shows no error', (t) async {
+    final s = await loaded(3);
+    addTearDown(s.dispose);
+    final a = BlockingAdapter(
+      (o, n) async => o.uri.path.endsWith('/preview') ? status(404) : ok(),
+    );
+    final f = mk(a);
+    addTearDown(f.dispose);
+
+    await t.pumpWidget(
+      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+    );
+    await settle(t);
+    await settle(t);
+
+    expect(find.text('Could not load photo'), findsNothing);
+  });
+
+  testWidgets('everything failing shows the error with Retry', (t) async {
+    final s = await loaded(3);
+    addTearDown(s.dispose);
+    final f = mk(BlockingAdapter((o, n) async => status(404)));
+    addTearDown(f.dispose);
+
+    await t.pumpWidget(
+      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+    );
+    await settle(t);
+    await settle(t);
+
+    expect(find.text('Could not load photo'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+  });
 }

@@ -65,7 +65,13 @@ class ThumbnailFetcher extends ChangeNotifier {
 
   Future<Uint8List> fetchUrl(String url) => fetch(url, CancelToken());
 
-  Future<Uint8List> fetch(String url, CancelToken cancel) async {
+  /// [remember] false keeps large one-off downloads (full-size photos) out of
+  /// the shared memory cache so they cannot evict hundreds of thumbnails.
+  Future<Uint8List> fetch(
+    String url,
+    CancelToken cancel, {
+    bool remember = true,
+  }) async {
     final hit = cached(url);
     if (hit != null) return hit;
 
@@ -86,7 +92,7 @@ class ThumbnailFetcher extends ChangeNotifier {
         final status = res.statusCode ?? 0;
         if (status == 200) {
           final bytes = Uint8List.fromList(res.data ?? const []);
-          _remember(url, bytes);
+          if (remember) _remember(url, bytes);
           return bytes;
         }
         if (status == 429 && attempt < maxAttempts) {

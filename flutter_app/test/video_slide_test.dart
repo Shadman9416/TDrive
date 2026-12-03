@@ -100,6 +100,15 @@ class CountingController extends VideoPlayerController {
     notifyListeners();
   }
 
+  final seeks = <Duration>[];
+
+  @override
+  Future<void> seekTo(Duration position) async {
+    seeks.add(position);
+    value = value.copyWith(position: position);
+    notifyListeners();
+  }
+
   @override
   Future<void> dispose() async {
     disposeCalls++;
@@ -320,4 +329,53 @@ void main() {
       expect(media.closedTokens, [testStream.token]);
     },
   );
+
+  testWidgets('seek slider scrubs and double tap skips 10 seconds', (t) async {
+    final media = FakeMediaApi();
+    late CountingController controller;
+    await t.pumpWidget(
+      host(
+        VideoSlide(
+          item: testItem,
+          session: testSession,
+          active: true,
+          factory: (url) => controller = CountingController(url),
+        ),
+        mediaApi: media,
+      ),
+    );
+    await settle(t);
+    await t.tap(find.byKey(const Key('video_play_button')));
+    await settle(t);
+
+    // Scrub: drag the slider thumb to the right.
+    final slider = find.byKey(const Key('video_seek_slider'));
+    expect(slider, findsOneWidget);
+    await t.drag(slider, const Offset(150, 0));
+    await settle(t);
+    expect(controller.seeks, isNotEmpty);
+    expect(controller.seeks.last, greaterThan(Duration.zero));
+
+    // Double tap on the right half skips forward, left half back.
+    controller.seeks.clear();
+    await t.pump(const Duration(seconds: 1));
+    final fwd = find.byKey(const Key('video_seek_forward_zone'));
+    await t.tap(fwd);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(fwd);
+    await settle(t);
+    expect(controller.seeks.length, 1);
+    expect(find.text('+10s'), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+
+    controller.seeks.clear();
+    final back = find.byKey(const Key('video_seek_back_zone'));
+    await t.tap(back);
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(back);
+    await settle(t);
+    expect(controller.seeks.length, 1);
+    expect(find.text('-10s'), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+  });
 }

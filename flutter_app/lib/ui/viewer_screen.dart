@@ -161,6 +161,8 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
       TransformationController();
   CancelToken? _cancelToken;
   Uint8List? _previewBytes;
+  bool _fullRes = false;
+  bool _loadingFull = false;
   bool _failed = false;
   bool _is410 = false;
 
@@ -186,23 +188,50 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
       if (mounted) setState(() => _previewBytes = cachedBytes);
     }
 
-    _cancelToken = CancelToken();
+    final token = CancelToken();
+    _cancelToken?.cancel('reload');
+    _cancelToken = token;
+    ThumbnailException? previewError;
     try {
-      final bytes = await fetcher.fetch(previewUrl, _cancelToken!);
-      if (mounted && !_cancelToken!.isCancelled) {
-        setState(() => _previewBytes = bytes);
-      }
+      final bytes = await fetcher.fetch(previewUrl, token);
+      if (!mounted || token.isCancelled) return;
+      setState(() => _previewBytes = bytes);
     } on ThumbnailException catch (e) {
-      if (mounted && !_cancelToken!.isCancelled) {
-        setState(() {
-          _failed = true;
-          _is410 = e.status == 410;
-        });
-      }
+      previewError = e;
     } catch (_) {
-      if (mounted && !(_cancelToken?.isCancelled ?? false)) {
-        setState(() => _failed = true);
+      if (!mounted || token.isCancelled) return;
+    }
+    if (!mounted || token.isCancelled) return;
+
+    // The engine's "preview" is capped at 1600px and for many photos is only a
+    // slightly larger Telegram thumbnail. Upgrade to the real photo; if that
+    // is refused (too big, unsupported, offline) keep whatever we already show.
+    if (previewError?.status != 410) {
+      setState(() => _loadingFull = true);
+      try {
+        final full = await fetcher.fetch(
+          widget.session.originalUrl(widget.item),
+          token,
+          remember: false,
+        );
+        if (!mounted || token.isCancelled) return;
+        setState(() {
+          _previewBytes = full;
+          _fullRes = true;
+          _loadingFull = false;
+        });
+        return;
+      } catch (_) {
+        if (!mounted || token.isCancelled) return;
+        setState(() => _loadingFull = false);
       }
+    }
+    if (_previewBytes == null ||
+        (previewError != null && previewError.status == 410)) {
+      setState(() {
+        _failed = true;
+        _is410 = previewError?.status == 410;
+      });
     }
   }
 
@@ -244,7 +273,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
       );
     }
 
-    return InteractiveViewer(
+    final viewer = InteractiveViewer(
       transformationController: _transformationController,
       minScale: 1.0,
       maxScale: 5.0,
@@ -254,9 +283,30 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
                 initialBytes,
                 fit: BoxFit.contain,
                 gaplessPlayback: true,
+                cacheWidth: _fullRes ? 4096 : null,
               )
             : NetworkThumb(url: thumbUrl, fetcher: fetcher),
       ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        viewer,
+        if (_loadingFull)
+          const Positioned(
+            right: 16,
+            bottom: 16,
+            child: SizedBox(
+              key: Key('photo_full_loading'),
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white70,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

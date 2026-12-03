@@ -35,6 +35,9 @@ class VideoSlide extends ConsumerStatefulWidget {
 class _VideoSlideState extends ConsumerState<VideoSlide> {
   int _gen = 0;
   bool _opening = false;
+  int? _scrubMs;
+  String? _skipHint;
+  Timer? _hintTimer;
   bool _error = false;
   MediaApi? _mediaApi;
   MediaStream? _stream;
@@ -51,6 +54,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
 
   @override
   void dispose() {
+    _hintTimer?.cancel();
     _teardown(notify: false);
     super.dispose();
   }
@@ -155,6 +159,31 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
     }
   }
 
+  void _togglePlay() {
+    final c = _controller;
+    if (c == null) return;
+    if (c.value.isPlaying) {
+      c.pause();
+    } else {
+      c.play();
+    }
+  }
+
+  Future<void> _skip(Duration delta) async {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    final total = c.value.duration;
+    var target = c.value.position + delta;
+    if (target < Duration.zero) target = Duration.zero;
+    if (target > total) target = total;
+    setState(() => _skipHint = delta.isNegative ? '-10s' : '+10s');
+    _hintTimer?.cancel();
+    _hintTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) setState(() => _skipHint = null);
+    });
+    await c.seekTo(target);
+  }
+
   void _onControllerUpdate() {
     if (mounted) {
       setState(() {});
@@ -201,88 +230,138 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
           controller.value.position == Duration.zero &&
           !controller.value.isPlaying;
 
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (controller.value.isPlaying) {
-            controller.pause();
-          } else {
-            controller.play();
-          }
-        },
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            if (showPoster)
-              Positioned.fill(
-                child: Image.memory(_posterBytes!, fit: BoxFit.cover),
-              ),
-            Center(
-              child: AspectRatio(
-                aspectRatio: controller.value.aspectRatio == 0
-                    ? 16 / 9
-                    : controller.value.aspectRatio,
-                child: VideoPlayer(controller),
-              ),
+      final value = controller.value;
+      final totalMs = value.duration.inMilliseconds;
+      final posMs = value.position.inMilliseconds.clamp(
+        0,
+        totalMs > 0 ? totalMs : 1,
+      );
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          if (showPoster)
+            Positioned.fill(
+              child: Image.memory(_posterBytes!, fit: BoxFit.cover),
             ),
-            if (controller.value.isBuffering)
-              const Center(
-                child: CircularProgressIndicator(
-                  key: Key('video_buffering'),
-                  color: Colors.white,
+          Center(
+            child: AspectRatio(
+              aspectRatio: value.aspectRatio == 0 ? 16 / 9 : value.aspectRatio,
+              child: VideoPlayer(controller),
+            ),
+          ),
+          // Gesture layer: tap = play/pause, double tap on the left or right
+          // half = skip 10 s back or forward. Sits under the control bar.
+          Positioned.fill(
+            bottom: 72,
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    key: const Key('video_seek_back_zone'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _togglePlay,
+                    onDoubleTap: () => _skip(const Duration(seconds: -10)),
+                  ),
                 ),
-              ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
+                Expanded(
+                  child: GestureDetector(
+                    key: const Key('video_seek_forward_zone'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _togglePlay,
+                    onDoubleTap: () => _skip(const Duration(seconds: 10)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_skipHint != null)
+            Center(
               child: Container(
-                color: Colors.black54,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
+                  horizontal: 14,
                   vertical: 8,
                 ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      key: const Key('video_play_toggle'),
-                      tooltip: 'Play or pause',
-                      icon: Icon(
-                        controller.value.isPlaying
-                            ? Icons.pause
-                            : Icons.play_arrow,
-                        color: Colors.white,
-                      ),
-                      onPressed: () {
-                        if (controller.value.isPlaying) {
-                          controller.pause();
-                        } else {
-                          controller.play();
-                        }
-                      },
-                    ),
-                    Text(
-                      '${_formatDuration(controller.value.position)} / ${_formatDuration(controller.value.duration)}',
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: VideoProgressIndicator(
-                        controller,
-                        allowScrubbing: true,
-                        colors: const VideoProgressColors(
-                          playedColor: Colors.blue,
-                          bufferedColor: Colors.white30,
-                          backgroundColor: Colors.white12,
-                        ),
-                      ),
-                    ),
-                  ],
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  _skipHint!,
+                  style: const TextStyle(color: Colors.white, fontSize: 16),
                 ),
               ),
             ),
-          ],
-        ),
+          if (value.isBuffering)
+            const Center(
+              child: CircularProgressIndicator(
+                key: Key('video_buffering'),
+                color: Colors.white,
+              ),
+            ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              color: Colors.black54,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 32,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 3,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 7,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 18,
+                        ),
+                      ),
+                      child: Slider(
+                        key: const Key('video_seek_slider'),
+                        min: 0,
+                        max: (totalMs > 0 ? totalMs : 1).toDouble(),
+                        value: (_scrubMs ?? posMs).toDouble(),
+                        onChangeStart: (_) => _scrubMs = posMs,
+                        onChanged: totalMs > 0
+                            ? (v) => setState(() => _scrubMs = v.round())
+                            : null,
+                        onChangeEnd: (v) async {
+                          final target = Duration(milliseconds: v.round());
+                          await controller.seekTo(target);
+                          if (mounted) setState(() => _scrubMs = null);
+                        },
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      IconButton(
+                        key: const Key('video_play_toggle'),
+                        tooltip: 'Play or pause',
+                        icon: Icon(
+                          value.isPlaying ? Icons.pause : Icons.play_arrow,
+                          color: Colors.white,
+                        ),
+                        onPressed: _togglePlay,
+                      ),
+                      Text(
+                        '${_formatDuration(Duration(milliseconds: _scrubMs ?? posMs))} / ${_formatDuration(value.duration)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       );
     }
 
