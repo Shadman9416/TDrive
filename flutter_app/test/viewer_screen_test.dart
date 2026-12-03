@@ -305,32 +305,7 @@ void main() {
     expect(a.cancelled, greaterThanOrEqualTo(1));
   });
 
-  testWidgets('the cached thumbnail fills the viewer, not its tiny size', (
-    t,
-  ) async {
-    final s = await loaded(3);
-    addTearDown(s.dispose);
-    final gate = Completer<void>();
-    // Thumbnails answer at once; preview/original hang, so only the thumbnail
-    // is on screen.
-    final a = BlockingAdapter((o, n) async => ok());
-    final dio = Dio()..httpClientAdapter = _ThumbOnly(a, gate);
-    final f = ThumbnailFetcher(dio, waitScale: 0.01);
-    addTearDown(f.dispose);
-    await t.runAsync(() => f.fetch(session.thumbnailUrl(it(0)), CancelToken()));
-
-    await t.pumpWidget(
-      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
-    );
-    await settle(t);
-
-    final size = t.getSize(find.byType(Image).first);
-    expect(size.shortestSide, greaterThan(300));
-    gate.complete();
-    await settle(t);
-  });
-
-  testWidgets('upgrades to the original photo and keeps it out of the cache', (
+  testWidgets('opening a photo loads the original only, never the thumbnail', (
     t,
   ) async {
     final s = await loaded(3);
@@ -345,13 +320,40 @@ void main() {
     await settle(t);
     await settle(t);
 
-    expect(a.urls.any((u) => u.contains('/1000/preview')), isTrue);
     expect(a.urls.any((u) => u.contains('/1000/original')), isTrue);
+    expect(a.urls.any((u) => u.contains('/1000/thumbnail')), isFalse);
+    expect(a.urls.any((u) => u.contains('/1000/preview')), isFalse);
     expect(f.cached(session.originalUrl(it(0))), isNull);
-    expect(find.byKey(const Key('photo_full_loading')), findsNothing);
+    expect(find.byKey(const Key('photo_loading')), findsNothing);
+    expect(find.byType(Image), findsOneWidget);
   });
 
-  testWidgets('original refused keeps the preview, no error screen', (t) async {
+  testWidgets('shows only a spinner, no image, while the original loads', (
+    t,
+  ) async {
+    final s = await loaded(3);
+    addTearDown(s.dispose);
+    final gate = Completer<void>();
+    final a = BlockingAdapter((o, n) async => ok(), gate: gate);
+    final f = mk(a);
+    addTearDown(f.dispose);
+
+    await t.pumpWidget(
+      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+    );
+    await settle(t);
+
+    expect(find.byKey(const Key('photo_loading')), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    gate.complete();
+    await settle(t);
+    await settle(t);
+    expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('original refused falls back to the preview, no error', (
+    t,
+  ) async {
     final s = await loaded(3);
     addTearDown(s.dispose);
     final a = BlockingAdapter(
@@ -366,26 +368,9 @@ void main() {
     await settle(t);
     await settle(t);
 
+    expect(a.urls.any((u) => u.contains('/1000/preview')), isTrue);
     expect(find.text('Could not load photo'), findsNothing);
-    expect(find.byType(Image), findsWidgets);
-  });
-
-  testWidgets('preview 404 but original works shows no error', (t) async {
-    final s = await loaded(3);
-    addTearDown(s.dispose);
-    final a = BlockingAdapter(
-      (o, n) async => o.uri.path.endsWith('/preview') ? status(404) : ok(),
-    );
-    final f = mk(a);
-    addTearDown(f.dispose);
-
-    await t.pumpWidget(
-      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
-    );
-    await settle(t);
-    await settle(t);
-
-    expect(find.text('Could not load photo'), findsNothing);
+    expect(find.byType(Image), findsOneWidget);
   });
 
   testWidgets('everything failing shows the error with Retry', (t) async {
@@ -403,24 +388,4 @@ void main() {
     expect(find.text('Could not load photo'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
-}
-
-/// Answers thumbnail URLs through [inner]; holds every other URL until [gate].
-class _ThumbOnly implements HttpClientAdapter {
-  final BlockingAdapter inner;
-  final Completer<void> gate;
-  _ThumbOnly(this.inner, this.gate);
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
-    if (!options.uri.path.endsWith('/thumbnail')) await gate.future;
-    return inner.fetch(options, requestStream, cancelFuture);
-  }
-
-  @override
-  void close({bool force = false}) {}
 }

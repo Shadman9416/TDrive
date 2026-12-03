@@ -10,7 +10,6 @@ import '../models/images.dart';
 import '../state/gallery_providers.dart';
 import '../state/gallery_source.dart';
 import '../state/thumbnail_fetcher.dart';
-import 'network_thumb.dart';
 import 'video_slide.dart';
 
 class VideoPagePlaceholder extends StatelessWidget {
@@ -173,9 +172,8 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
   final TransformationController _transformationController =
       TransformationController();
   CancelToken? _cancelToken;
-  Uint8List? _previewBytes;
+  Uint8List? _photoBytes;
   bool _fullRes = false;
-  bool _loadingFull = false;
   bool _failed = false;
   bool _is410 = false;
 
@@ -191,56 +189,55 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
     widget.onScaleChanged(scale);
   }
 
+  /// Loads the full-size photo only. The grid thumbnail is never shown here,
+  /// so the user never sees the same photo at two sizes. The 1600px preview is
+  /// requested only as a fallback when the original is refused (too big,
+  /// unsupported, offline).
   Future<void> _loadPreview() async {
     final fetcher = ref.read(thumbnailFetcherProvider);
-    final previewUrl = widget.session.previewUrl(widget.item);
-    final cachedBytes =
-        fetcher.cached(previewUrl) ??
-        fetcher.cached(widget.session.thumbnailUrl(widget.item));
-    if (cachedBytes != null) {
-      if (mounted) setState(() => _previewBytes = cachedBytes);
-    }
-
     final token = CancelToken();
     _cancelToken?.cancel('reload');
     _cancelToken = token;
 
-    // Start the real photo at once, in parallel with the preview, so the
-    // preview is only a stopgap and the full image is not queued behind it.
-    // If it is refused (too big, unsupported, offline) the preview stays.
-    if (mounted) setState(() => _loadingFull = true);
-    final fullFuture = fetcher
-        .fetch(widget.session.originalUrl(widget.item), token, remember: false)
-        .then<Uint8List?>((full) {
-          if (mounted && !token.isCancelled) {
-            setState(() {
-              _previewBytes = full;
-              _fullRes = true;
-            });
-          }
-          return full;
-        })
-        .catchError((_) => null);
-
-    ThumbnailException? previewError;
+    ThumbnailException? originalError;
     try {
-      final bytes = await fetcher.fetch(previewUrl, token);
+      final full = await fetcher.fetch(
+        widget.session.originalUrl(widget.item),
+        token,
+        remember: false,
+      );
       if (!mounted || token.isCancelled) return;
-      if (!_fullRes) setState(() => _previewBytes = bytes);
+      setState(() {
+        _photoBytes = full;
+        _fullRes = true;
+      });
+      return;
     } on ThumbnailException catch (e) {
-      previewError = e;
+      originalError = e;
     } catch (_) {
       if (!mounted || token.isCancelled) return;
     }
-    await fullFuture;
     if (!mounted || token.isCancelled) return;
-    setState(() => _loadingFull = false);
-    if (!_fullRes && (_previewBytes == null || previewError?.status == 410)) {
-      setState(() {
-        _failed = true;
-        _is410 = previewError?.status == 410;
-      });
+
+    if (originalError?.status != 410) {
+      try {
+        final bytes = await fetcher.fetch(
+          widget.session.previewUrl(widget.item),
+          token,
+        );
+        if (!mounted || token.isCancelled) return;
+        setState(() {
+          _photoBytes = bytes;
+        });
+        return;
+      } catch (_) {
+        if (!mounted || token.isCancelled) return;
+      }
     }
+    setState(() {
+      _failed = true;
+      _is410 = originalError?.status == 410;
+    });
   }
 
   @override
@@ -252,9 +249,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
 
   @override
   Widget build(BuildContext context) {
-    final fetcher = ref.read(thumbnailFetcherProvider);
-    final thumbUrl = widget.session.thumbnailUrl(widget.item);
-    final initialBytes = _previewBytes ?? fetcher.cached(thumbUrl);
+    final initialBytes = _photoBytes;
 
     if (_failed) {
       return Center(
@@ -298,28 +293,14 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
                   cacheWidth: _fullRes ? 4096 : null,
                 ),
               )
-            : NetworkThumb(url: thumbUrl, fetcher: fetcher),
+            : const SizedBox(
+                key: Key('photo_loading'),
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
       ),
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        viewer,
-        if (_loadingFull)
-          const Positioned(
-            right: 16,
-            bottom: 16,
-            child: SizedBox(
-              key: Key('photo_full_loading'),
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white70,
-              ),
-            ),
-          ),
-      ],
-    );
+    return Stack(fit: StackFit.expand, children: [viewer]);
   }
 }
