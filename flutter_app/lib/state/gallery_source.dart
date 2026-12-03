@@ -26,11 +26,11 @@ class GallerySource extends ChangeNotifier {
   bool _stale = false;
   Object? _error;
 
-  // ignore: prefer_initializing_formals
   GallerySource({
     required this.timeline,
     required PageLoader loadPage,
     this.maxPages = 6,
+    // ignore: prefer_initializing_formals
   }) : _loadPage = loadPage;
 
   int get totalCount => timeline.totalCount;
