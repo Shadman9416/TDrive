@@ -7,6 +7,7 @@ import '../state/gallery_providers.dart';
 import '../state/gallery_source.dart';
 import 'albums_screen.dart' show albumTitle;
 import 'media_grid.dart';
+import 'viewer_screen.dart';
 
 class AlbumScreen extends ConsumerStatefulWidget {
   final GalleryFolder folder;
@@ -82,7 +83,20 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
           message: e is BridgeException ? e.message : e.toString(),
           onRetry: () => ref.invalidate(imageSessionProvider),
         ),
-        data: (s) => MediaGrid(source: _source!, session: s, onReload: _load),
+        data: (s) => MediaGrid(
+          source: _source!,
+          session: s,
+          onReload: _load,
+          onTap: (index, item) => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ViewerScreen(
+                source: _source!,
+                session: s,
+                initialIndex: index,
+              ),
+            ),
+          ),
+        ),
       );
     }
     return Scaffold(
