@@ -33,6 +33,31 @@ class GallerySource extends ChangeNotifier {
     // ignore: prefer_initializing_formals
   }) : _loadPage = loadPage;
 
+  /// Creates a source backed by a single in-memory page of [items].
+  factory GallerySource.fromItems(List<GalleryItem> items) {
+    final page = GalleryPage(
+      generation: 'local',
+      startIndex: 0,
+      anchorOffset: 0,
+      items: List<GalleryItem>.unmodifiable(items),
+      nextCursor: '',
+    );
+    final source = GallerySource(
+      timeline: GalleryTimeline(
+        channelId: 0,
+        generation: 'local',
+        totalCount: items.length,
+        pageSize: items.isEmpty ? 1 : items.length,
+        buckets: const [],
+        anchors: const [],
+      ),
+      loadPage: (_, _) async => page,
+      maxPages: 1,
+    );
+    source._pages[0] = page;
+    return source;
+  }
+
   int get totalCount => timeline.totalCount;
   bool get stale => _stale;
   Object? get error => _error;

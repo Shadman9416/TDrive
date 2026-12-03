@@ -1,3 +1,5 @@
+import 'gallery.dart';
+
 /// A folder in the user's TDrive file tree.
 class DriveFolder {
   /// Unique folder identifier.
@@ -112,6 +114,21 @@ class DriveFile {
 
   /// Size to show in the UI: [plaintextSize] when encrypted and known, else [size].
   int get displaySize => encrypted && plaintextSize > 0 ? plaintextSize : size;
+
+  /// Converts this file entry to a [GalleryItem] for use in the media viewer.
+  GalleryItem toGalleryItem() => GalleryItem(
+    name: name,
+    size: size,
+    msgId: msgId,
+    parentId: parentId,
+    uploadTime: uploadTime.millisecondsSinceEpoch ~/ 1000,
+    uploaderId: 0,
+    encrypted: encrypted,
+    plaintextSize: plaintextSize,
+    contentMsgId: msgId,
+    contentHash: '',
+    revision: revision,
+  );
 }
 
 /// Combined folder and file listing for a single directory.

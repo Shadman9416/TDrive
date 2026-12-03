@@ -35,12 +35,14 @@ class ViewerScreen extends ConsumerStatefulWidget {
   final GallerySource source;
   final ImageSession session;
   final int initialIndex;
+  final void Function(GalleryItem item)? onInfo;
 
   const ViewerScreen({
     super.key,
     required this.source,
     required this.session,
     required this.initialIndex,
+    this.onInfo,
   });
 
   @override
@@ -151,6 +153,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               child: ViewerTopBar(
                 label: _label(),
                 onClose: () => Navigator.of(context).pop(),
+                onInfo: widget.onInfo == null
+                    ? null
+                    : () {
+                        final item = widget.source.peek(_currentIndex);
+                        if (item != null) widget.onInfo!(item);
+                      },
               ),
             ),
         ],

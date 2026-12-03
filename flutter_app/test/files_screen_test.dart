@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,9 +9,12 @@ import 'package:tdrive_flutter/models/files.dart';
 import 'package:tdrive_flutter/models/images.dart';
 import 'package:tdrive_flutter/state/files_providers.dart';
 import 'package:tdrive_flutter/state/gallery_providers.dart';
+import 'package:tdrive_flutter/state/thumbnail_fetcher.dart';
+import 'package:tdrive_flutter/ui/file_details_sheet.dart';
 import 'package:tdrive_flutter/ui/file_row.dart';
 import 'package:tdrive_flutter/ui/files_screen.dart';
 import 'package:tdrive_flutter/ui/theme.dart';
+import 'package:tdrive_flutter/ui/viewer_screen.dart';
 
 class FakeFilesApi implements FilesApi {
   final Map<String, DriveContents> tree;
@@ -47,23 +53,115 @@ DriveFile _file({
   revision: 1,
 );
 
-Widget _host(FakeFilesApi api, {void Function(DriveFile)? onFileTap}) =>
-    ProviderScope(
-      overrides: [
-        filesApiProvider.overrideWithValue(api),
-        imageSessionProvider.overrideWith(
-          (ref) async =>
-              const ImageSession(baseUrl: 'http://x', token: 't', channelId: 1),
-        ),
-        thumbnailBuilderProvider.overrideWithValue(
-          (context, url, {required isVideo}) => const SizedBox(),
-        ),
-      ],
-      child: MaterialApp(
-        theme: buildTheme(),
-        home: FilesScreen(onFileTap: onFileTap),
-      ),
-    );
+class _FakeImageAdapter implements HttpClientAdapter {
+  static final _png1x1 = Uint8List.fromList(const [
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    0x00,
+    0x00,
+    0x00,
+    0x0d,
+    0x49,
+    0x48,
+    0x44,
+    0x52,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x08,
+    0x06,
+    0x00,
+    0x00,
+    0x00,
+    0x1f,
+    0x15,
+    0xc4,
+    0x89,
+    0x00,
+    0x00,
+    0x00,
+    0x0b,
+    0x49,
+    0x44,
+    0x41,
+    0x54,
+    0x78,
+    0x9c,
+    0x63,
+    0x60,
+    0x00,
+    0x02,
+    0x00,
+    0x00,
+    0x05,
+    0x00,
+    0x01,
+    0x7a,
+    0x5e,
+    0xab,
+    0x3f,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x49,
+    0x45,
+    0x4e,
+    0x44,
+    0xae,
+    0x42,
+    0x60,
+    0x82,
+  ]);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromBytes(_png1x1, 200);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ThumbnailFetcher _fakeFetcher() {
+  final dio = Dio()..httpClientAdapter = _FakeImageAdapter();
+  return ThumbnailFetcher(dio, waitScale: 0.01);
+}
+
+Widget _host(
+  FakeFilesApi api, {
+  void Function(DriveFile)? onFileTap,
+  ThumbnailFetcher? fetcher,
+}) => ProviderScope(
+  overrides: [
+    filesApiProvider.overrideWithValue(api),
+    imageSessionProvider.overrideWith(
+      (ref) async =>
+          const ImageSession(baseUrl: 'http://x', token: 't', channelId: 1),
+    ),
+    thumbnailBuilderProvider.overrideWithValue(
+      (context, url, {required isVideo}) => const SizedBox(),
+    ),
+    if (fetcher != null) thumbnailFetcherProvider.overrideWithValue(fetcher),
+  ],
+  child: MaterialApp(
+    theme: buildTheme(),
+    home: FilesScreen(onFileTap: onFileTap),
+  ),
+);
 
 void main() {
   group('file_row helpers', () {
@@ -255,6 +353,73 @@ void main() {
       expect(tapped, isNotNull);
       expect(tapped!.msgId, 42);
       expect(tapped!.name, 'report.pdf');
+    });
+
+    testWidgets('tapping a .jpg opens ViewerScreen without onFileTap', (
+      t,
+    ) async {
+      final fetcher = _fakeFetcher();
+      addTearDown(fetcher.dispose);
+      final api = FakeFilesApi({
+        '': DriveContents(
+          files: [
+            _file(msgId: 1, name: 'a.jpg'),
+            _file(msgId: 2, name: 'b.jpg'),
+            _file(msgId: 3, name: 'doc.pdf'),
+          ],
+        ),
+      });
+
+      await t.pumpWidget(_host(api, fetcher: fetcher));
+      await t.pumpAndSettle();
+
+      await t.tap(find.text('b.jpg'));
+      await t.pumpAndSettle();
+      await t.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(ViewerScreen), findsOneWidget);
+      expect(find.textContaining('2 / 2'), findsOneWidget);
+    });
+
+    testWidgets('tapping a .pdf opens FileDetailsSheet and not ViewerScreen', (
+      t,
+    ) async {
+      final api = FakeFilesApi({
+        '': DriveContents(files: [_file(msgId: 10, name: 'report.pdf')]),
+      });
+
+      await t.pumpWidget(_host(api));
+      await t.pumpAndSettle();
+
+      await t.tap(find.text('report.pdf'));
+      await t.pumpAndSettle();
+
+      expect(find.byType(FileDetailsSheet), findsOneWidget);
+      expect(find.byType(ViewerScreen), findsNothing);
+    });
+
+    testWidgets('viewer Details button opens FileDetailsSheet', (t) async {
+      final fetcher = _fakeFetcher();
+      addTearDown(fetcher.dispose);
+      final api = FakeFilesApi({
+        '': DriveContents(files: [_file(msgId: 7, name: 'holiday.jpg')]),
+      });
+
+      await t.pumpWidget(_host(api, fetcher: fetcher));
+      await t.pumpAndSettle();
+
+      await t.tap(find.text('holiday.jpg'));
+      await t.pumpAndSettle();
+      await t.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(ViewerScreen), findsOneWidget);
+      expect(find.byTooltip('Details'), findsOneWidget);
+
+      await t.tap(find.byTooltip('Details'));
+      await t.pumpAndSettle();
+
+      expect(find.byType(FileDetailsSheet), findsOneWidget);
+      expect(find.text('holiday.jpg'), findsOneWidget);
     });
   });
 }

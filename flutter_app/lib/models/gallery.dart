@@ -82,6 +82,7 @@ class GalleryItem {
     '.webm',
     '.m4v',
     '.avi',
+    '.3gp',
   ];
 
   final String name;

@@ -66,12 +66,19 @@ class GlassIconButton extends StatelessWidget {
   }
 }
 
-/// Top bar: glass back button and a one-line position / size label.
+/// Top bar: glass back button, a one-line position / size label, and an
+/// optional details button.
 class ViewerTopBar extends StatelessWidget {
   final String label;
   final VoidCallback onClose;
+  final VoidCallback? onInfo;
 
-  const ViewerTopBar({super.key, required this.label, required this.onClose});
+  const ViewerTopBar({
+    super.key,
+    required this.label,
+    required this.onClose,
+    this.onInfo,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -108,8 +115,16 @@ class ViewerTopBar extends StatelessWidget {
                   ),
                 ),
               ),
-              // Keeps the title centred against the back button.
-              const SizedBox(width: 44),
+              if (onInfo != null)
+                GlassIconButton(
+                  icon: Icons.info_outline_rounded,
+                  iconSize: 20,
+                  tooltip: 'Details',
+                  onPressed: onInfo,
+                )
+              else
+                // Keeps the title centred against the back button.
+                const SizedBox(width: 44),
             ],
           ),
         ),

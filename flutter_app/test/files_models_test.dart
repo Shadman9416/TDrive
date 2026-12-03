@@ -152,4 +152,47 @@ void main() {
     );
     expect(encZeroPlaintext.displaySize, 128);
   });
+
+  test('toGalleryItem converts fields, seconds timestamp, and isVideo', () {
+    final photo = DriveFile(
+      msgId: 42,
+      name: 'sunset.jpg',
+      size: 2048,
+      parentId: 'album-1',
+      uploadTime: DateTime.fromMillisecondsSinceEpoch(
+        1700000123456,
+        isUtc: true,
+      ),
+      encrypted: true,
+      plaintextSize: 1900,
+      revision: 3,
+    ).toGalleryItem();
+
+    expect(photo.msgId, 42);
+    expect(photo.contentMsgId, 42);
+    expect(photo.name, 'sunset.jpg');
+    expect(photo.size, 2048);
+    expect(photo.parentId, 'album-1');
+    expect(photo.uploadTime, 1700000123);
+    expect(photo.uploaderId, 0);
+    expect(photo.encrypted, isTrue);
+    expect(photo.plaintextSize, 1900);
+    expect(photo.contentHash, '');
+    expect(photo.revision, 3);
+    expect(photo.isVideo, isFalse);
+
+    final video = DriveFile(
+      msgId: 99,
+      name: 'clip.MP4',
+      size: 4096,
+      uploadTime: DateTime.fromMillisecondsSinceEpoch(
+        1700000000000,
+        isUtc: true,
+      ),
+      revision: 1,
+    ).toGalleryItem();
+
+    expect(video.msgId, 99);
+    expect(video.isVideo, isTrue);
+  });
 }

@@ -6,9 +6,70 @@ import '../models/files.dart';
 import '../models/images.dart';
 import '../state/files_providers.dart';
 import '../state/gallery_providers.dart';
+import '../state/gallery_source.dart';
 import 'file_details_sheet.dart';
 import 'file_row.dart';
 import 'theme.dart';
+import 'viewer_screen.dart';
+
+/// Opens [file] in the full-screen media viewer when it is a photo or video,
+/// allowing the user to swipe through media in [siblings], or opens the file
+/// details sheet otherwise.
+Future<void> openFileOrViewer(
+  BuildContext context,
+  WidgetRef ref,
+  DriveFile file,
+  List<DriveFile> siblings,
+) async {
+  if (!file.isPhoto && !file.isVideo) {
+    await showFileDetailsSheet(context, file);
+    return;
+  }
+
+  final media = siblings.where((f) => f.isPhoto || f.isVideo).toList();
+  final index = media.indexWhere((f) => f.msgId == file.msgId);
+  if (index < 0) {
+    await showFileDetailsSheet(context, file);
+    return;
+  }
+
+  var session = ref.read(imageSessionProvider).value;
+  if (session == null) {
+    try {
+      session = await ref.read(imageSessionProvider.future);
+    } catch (_) {
+      if (context.mounted) {
+        await showFileDetailsSheet(context, file);
+      }
+      return;
+    }
+  }
+  if (!context.mounted) return;
+
+  final source = GallerySource.fromItems(
+    media.map((f) => f.toGalleryItem()).toList(),
+  );
+  try {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (viewerContext) => ViewerScreen(
+          source: source,
+          session: session!,
+          initialIndex: index,
+          onInfo: (item) {
+            final target = media.firstWhere(
+              (m) => m.msgId == item.msgId,
+              orElse: () => file,
+            );
+            showFileDetailsSheet(viewerContext, target);
+          },
+        ),
+      ),
+    );
+  } finally {
+    source.dispose();
+  }
+}
 
 /// File manager tab displaying folders and files with breadcrumb navigation.
 class FilesScreen extends ConsumerWidget {
@@ -280,7 +341,7 @@ class _FolderContentsView extends ConsumerWidget {
                       if (onFileTap != null) {
                         onFileTap!(file);
                       } else {
-                        showFileDetailsSheet(context, file);
+                        openFileOrViewer(context, ref, file, contents.files);
                       }
                     },
                   );
