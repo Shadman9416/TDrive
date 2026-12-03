@@ -96,4 +96,27 @@ void main() {
       ),
     );
   }, skip: skip);
+
+  test('files and downloads routes: unavailable without a drive', () async {
+    final c = make(token!);
+    expect(
+      c.folderContents(''),
+      throwsA(
+        isA<BridgeException>().having((e) => e.code, 'code', 'unavailable'),
+      ),
+    );
+    expect(
+      c.storageUsed(),
+      throwsA(
+        isA<BridgeException>().having((e) => e.code, 'code', 'unavailable'),
+      ),
+    );
+    expect(
+      c.startDownload(5),
+      throwsA(
+        isA<BridgeException>().having((e) => e.code, 'code', 'unavailable'),
+      ),
+    );
+    expect(c.downloadStatus('nope'), throwsA(isA<BridgeException>()));
+  }, skip: skip);
 }

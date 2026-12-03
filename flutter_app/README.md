@@ -17,6 +17,7 @@ Flutter frontend for TDrive (framework chosen by Shadman, 2026-12-02). Phase 1: 
 
 ## P2 status: albums and thumbnails
 
+- Tabs: Home, Photos, Albums, Files, Settings. Files is a read-only browser (folders, sort, details, download, open with) over /v1/files and /v1/downloads.
 - After sign-in the app opens on Albums (cards with cover, name, count). An album opens a 4-column thumbnail grid, newest first. No all-photos timeline.
 - Photos outside any folder show as an "All photos" card.
 - Thumbnails come from the engine's loopback image server (capability URL from `POST /v1/gallery/images/open`). Never log that URL.
