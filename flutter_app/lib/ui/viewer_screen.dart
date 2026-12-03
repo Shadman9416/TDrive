@@ -52,6 +52,31 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   late int _currentIndex;
   bool _showUi = true;
   double _currentScale = 1.0;
+  int _direction = 1;
+  CancelToken? _preloadToken;
+  Timer? _preloadTimer;
+
+  /// After the current photo is on screen, quietly warm the next one in the
+  /// swipe direction, then the previous, then one more ahead. One at a time,
+  /// photos only, cancelled as soon as the page changes.
+  void _schedulePreload() {
+    _preloadToken?.cancel('page changed');
+    _preloadTimer?.cancel();
+    final token = _preloadToken = CancelToken();
+    final at = _currentIndex;
+    _preloadTimer = Timer(const Duration(milliseconds: 400), () async {
+      if (!mounted || token.isCancelled) return;
+      final fetcher = ref.read(thumbnailFetcherProvider);
+      for (final off in [_direction, -_direction, 2 * _direction]) {
+        if (!mounted || token.isCancelled || _currentIndex != at) return;
+        final i = at + off;
+        if (i < 0 || i >= widget.source.totalCount) continue;
+        final item = widget.source.peek(i);
+        if (item == null || item.isVideo) continue;
+        await fetcher.preload(widget.session.originalUrl(item), token);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -62,6 +87,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
   @override
   void dispose() {
+    _preloadTimer?.cancel();
+    _preloadToken?.cancel('viewer closed');
     _pageController.dispose();
     super.dispose();
   }
@@ -81,10 +108,14 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   ? const NeverScrollableScrollPhysics()
                   : const PageScrollPhysics(),
               onPageChanged: (index) {
+                _preloadToken?.cancel('page changed');
+                _preloadTimer?.cancel();
                 setState(() {
+                  _direction = index >= _currentIndex ? 1 : -1;
                   _currentIndex = index;
                   _currentScale = 1.0;
                 });
+                _schedulePreload();
               },
               itemBuilder: (context, index) {
                 final item = widget.source.peek(index);
@@ -100,6 +131,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                 return _PhotoPage(
                   item: item,
                   session: widget.session,
+                  onFullLoaded: index == _currentIndex
+                      ? _schedulePreload
+                      : null,
                   onScaleChanged: (scale) {
                     if ((scale - _currentScale).abs() > 0.01) {
                       setState(() => _currentScale = scale);
@@ -143,11 +177,13 @@ class _PhotoPage extends ConsumerStatefulWidget {
   final GalleryItem item;
   final ImageSession session;
   final ValueChanged<double> onScaleChanged;
+  final VoidCallback? onFullLoaded;
 
   const _PhotoPage({
     required this.item,
     required this.session,
     required this.onScaleChanged,
+    this.onFullLoaded,
   });
 
   @override
@@ -167,6 +203,18 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
   void initState() {
     super.initState();
     _transformationController.addListener(_onTransformationChanged);
+    final warm = ref
+        .read(thumbnailFetcherProvider)
+        .cachedBig(widget.session.originalUrl(widget.item));
+    if (warm != null) {
+      // Preloaded: show it on the first frame, no spinner.
+      _photoBytes = warm;
+      _fullRes = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => widget.onFullLoaded?.call(),
+      );
+      return;
+    }
     _loadPreview();
   }
 
@@ -190,13 +238,14 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
       final full = await fetcher.fetch(
         widget.session.originalUrl(widget.item),
         token,
-        remember: false,
+        big: true,
       );
       if (!mounted || token.isCancelled) return;
       setState(() {
         _photoBytes = full;
         _fullRes = true;
       });
+      widget.onFullLoaded?.call();
       return;
     } on ThumbnailException catch (e) {
       originalError = e;

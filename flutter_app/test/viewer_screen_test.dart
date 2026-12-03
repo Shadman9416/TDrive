@@ -385,6 +385,41 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
   });
 
+  testWidgets(
+    'opening a photo preloads the next one; swiping shows it at once',
+    (t) async {
+      final s = await loaded(5);
+      addTearDown(s.dispose);
+      final a = BlockingAdapter((o, n) async => ok());
+      final f = mk(a);
+      addTearDown(f.dispose);
+
+      await t.pumpWidget(
+        host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+      );
+      await settle(t);
+      await settle(t);
+      await t.pump(const Duration(milliseconds: 600));
+      await settle(t);
+
+      expect(f.cachedBig(session.originalUrl(it(1))), isNotNull);
+      expect(f.cachedBig(session.originalUrl(it(2))), isNotNull); // 2 ahead
+      expect(f.cachedBig(session.originalUrl(it(3))), isNull); // no further
+      final before = a.urls.length;
+
+      await t.drag(find.byType(PageView), const Offset(-700, 0));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      await settle(t);
+      expect(find.textContaining('2 / 5'), findsOneWidget);
+      expect(find.byKey(const Key('photo_loading')), findsNothing);
+      expect(find.byType(Image), findsAtLeastNWidgets(1));
+      expect(a.urls.where((u) => u.contains('/1001/original')).length, 1);
+      expect(a.urls.length >= before, isTrue);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('everything failing shows the error with Retry', (t) async {
     final s = await loaded(3);
     addTearDown(s.dispose);

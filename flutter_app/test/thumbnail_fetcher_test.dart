@@ -253,6 +253,76 @@ void main() {
     expect(a.urls.length, 5);
   });
 
+  test(
+    'preload warms a full photo; later open is served from memory',
+    () async {
+      final a = FakeAdapter((o, n) async => ok());
+      final f = mk(a);
+      await f.preload('http://x/orig/1', CancelToken());
+      expect(a.urls.length, 1);
+      expect(f.cachedBig('http://x/orig/1'), isNotNull);
+      expect(f.cached('http://x/orig/1'), isNull); // thumbnails cache untouched
+      await f.fetch('http://x/orig/1', CancelToken(), big: true);
+      expect(a.urls.length, 1);
+    },
+  );
+
+  test('preload is skipped while Telegram is limiting requests', () async {
+    final a = FakeAdapter((o, n) async => ok());
+    final f = mk(a)..debugPause(const Duration(seconds: 5));
+    await f.preload('http://x/orig/2', CancelToken());
+    expect(a.urls, isEmpty);
+  });
+
+  test('preload leaves slots free for on-screen requests', () async {
+    final gate = Completer<void>();
+    final a = FakeAdapter((o, n) async {
+      await gate.future;
+      return ok();
+    });
+    final f = mk(a, max: 6);
+    final busy = [
+      for (var i = 0; i < 4; i++) f.fetch('http://x/t/$i', CancelToken()),
+    ];
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await f.preload('http://x/orig/3', CancelToken()); // 4 active > 6 - 3
+    expect(a.urls.where((u) => u.contains('/orig/')), isEmpty);
+    gate.complete();
+    await Future.wait(busy);
+  });
+
+  test(
+    'a 429 on a preload is not retried but still pauses everything',
+    () async {
+      final a = FakeAdapter((o, n) async => status(429, retryAfter: '2'));
+      final f = mk(a);
+      await f.preload('http://x/orig/4', CancelToken());
+      expect(a.urls.length, 1);
+      expect(f.pausedNow, isTrue);
+      expect(f.rateLimitHits, 1);
+    },
+  );
+
+  test('cancelled preload sends nothing', () async {
+    final a = FakeAdapter((o, n) async => ok());
+    final f = mk(a);
+    final t = CancelToken()..cancel('x');
+    await f.preload('http://x/orig/5', t);
+    expect(a.urls, isEmpty);
+  });
+
+  test('full-photo memory is capped by entries and bytes', () async {
+    final a = FakeAdapter((o, n) async => ok());
+    final dio = Dio()..httpClientAdapter = a;
+    final f = ThumbnailFetcher(dio, maxBigEntries: 2);
+    for (final u in ['a', 'b', 'c']) {
+      await f.fetch('http://x/$u', CancelToken(), big: true);
+    }
+    expect(f.cachedBig('http://x/a'), isNull);
+    expect(f.cachedBig('http://x/b'), isNotNull);
+    expect(f.cachedBig('http://x/c'), isNotNull);
+  });
+
   testWidgets('tile scrolled away before the delay sends nothing', (t) async {
     final a = FakeAdapter((o, n) async => ok());
     final f = mk(a);

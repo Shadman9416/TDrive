@@ -41,6 +41,17 @@ class ThumbnailFetcher extends ChangeNotifier {
   bool _disposed = false;
   final _lru = <String, Uint8List>{};
 
+  // Full-size photos (viewer + neighbour preload), capped by total bytes so a
+  // few big originals cannot grow memory without limit or evict thumbnails.
+  final int maxBigBytes;
+  final int maxBigEntries;
+  final _big = <String, Uint8List>{};
+  int _bigBytes = 0;
+
+  /// Slots kept free for on-screen requests; background preloads only start
+  /// while at least this many slots are idle.
+  final int reservedSlots;
+
   /// Number of requests that actually reached the engine (for tests/logs).
   int requestsSent = 0;
   int rateLimitHits = 0;
@@ -52,6 +63,9 @@ class ThumbnailFetcher extends ChangeNotifier {
     this.maxAttempts = 6,
     this.waitScale = 1.0,
     this.onSessionExpired,
+    this.maxBigBytes = 64 * 1024 * 1024,
+    this.maxBigEntries = 6,
+    this.reservedSlots = 3,
   });
 
   bool get pausedNow =>
@@ -63,6 +77,38 @@ class ThumbnailFetcher extends ChangeNotifier {
     return b;
   }
 
+  Uint8List? cachedBig(String url) {
+    final b = _big.remove(url);
+    if (b != null) _big[url] = b;
+    return b;
+  }
+
+  /// Quietly warms a full-size photo for a neighbouring page. Never queues
+  /// behind or ahead of visible work: it is skipped while Telegram is rate
+  /// limiting or when fewer than [reservedSlots] slots are free, it uses one
+  /// request, and a 429 is not retried (the global pause still applies).
+  Future<void> preload(String url, CancelToken cancel) async {
+    if (_disposed || cancel.isCancelled || cachedBig(url) != null) return;
+    if (pausedNow || _active > maxConcurrent - reservedSlots) return;
+    try {
+      await fetch(url, cancel, big: true, background: true);
+    } catch (_) {
+      // best effort only
+    }
+  }
+
+  void _rememberBig(String url, Uint8List bytes) {
+    if (bytes.length > maxBigBytes) return;
+    final old = _big.remove(url);
+    if (old != null) _bigBytes -= old.length;
+    _big[url] = bytes;
+    _bigBytes += bytes.length;
+    while (_big.length > maxBigEntries || _bigBytes > maxBigBytes) {
+      final k = _big.keys.first;
+      _bigBytes -= _big.remove(k)!.length;
+    }
+  }
+
   Future<Uint8List> fetchUrl(String url) => fetch(url, CancelToken());
 
   /// [remember] false keeps large one-off downloads (full-size photos) out of
@@ -71,8 +117,10 @@ class ThumbnailFetcher extends ChangeNotifier {
     String url,
     CancelToken cancel, {
     bool remember = true,
+    bool big = false,
+    bool background = false,
   }) async {
-    final hit = cached(url);
+    final hit = big ? cachedBig(url) : cached(url);
     if (hit != null) return hit;
 
     for (var attempt = 1; ; attempt++) {
@@ -92,8 +140,23 @@ class ThumbnailFetcher extends ChangeNotifier {
         final status = res.statusCode ?? 0;
         if (status == 200) {
           final bytes = Uint8List.fromList(res.data ?? const []);
-          if (remember) _remember(url, bytes);
+          if (big) {
+            _rememberBig(url, bytes);
+          } else if (remember) {
+            _remember(url, bytes);
+          }
           return bytes;
+        }
+        if (status == 429 && background) {
+          rateLimitHits++;
+          final secs =
+              int.tryParse(res.headers.value('retry-after') ?? '') ?? 2;
+          _pauseFor(
+            Duration(
+              milliseconds: (secs.clamp(1, 120) * 1000 * waitScale).round(),
+            ),
+          );
+          throw const ThumbnailException(429);
         }
         if (status == 429 && attempt < maxAttempts) {
           rateLimitHits++;
