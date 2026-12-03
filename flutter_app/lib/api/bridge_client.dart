@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/auth.dart';
 import '../models/cache.dart';
 import '../models/drives.dart';
+import '../models/files.dart';
 import '../models/gallery.dart';
 import '../models/images.dart';
 import '../models/media.dart';
@@ -60,8 +61,17 @@ abstract class MediaApi {
   Future<void> closeMedia(String token);
 }
 
+/// Folder listing and storage usage endpoints.
+abstract class FilesApi {
+  /// Lists folders and files directly under [parentId] (empty string for root).
+  Future<DriveContents> folderContents(String parentId);
+
+  /// Returns total storage used in bytes.
+  Future<int> storageUsed();
+}
+
 class BridgeClient
-    implements GalleryApi, AuthApi, DriveApi, CacheApi, MediaApi {
+    implements GalleryApi, AuthApi, DriveApi, CacheApi, MediaApi, FilesApi {
   final Dio _dio;
   final String _baseUrl;
   final String _token;
@@ -195,6 +205,21 @@ class BridgeClient
   @override
   Future<void> closeMedia(String token) =>
       _post('/v1/media/close', {'token': token});
+
+  @override
+  Future<DriveContents> folderContents(String parentId) async =>
+      DriveContents.fromJson(
+        await _getJson(
+          '/v1/files/folder',
+          queryParameters: parentId.isEmpty ? null : {'parent': parentId},
+        ),
+      );
+
+  @override
+  Future<int> storageUsed() async {
+    final json = await _getJson('/v1/files/storage');
+    return (json['used_bytes'] as num?)?.toInt() ?? 0;
+  }
 
   Future<void> _post(String path, Map<String, dynamic> body) =>
       _getJson(path, method: 'POST', payload: body);
