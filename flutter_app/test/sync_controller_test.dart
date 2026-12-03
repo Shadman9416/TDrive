@@ -65,7 +65,6 @@ void main() {
       overrides: [syncApiProvider.overrideWithValue(api)],
     );
     addTearDown(c.dispose);
-    fakeAsyncCheck:
     {
       final done = c.read(librarySyncProvider).syncForRefresh();
       var returned = false;
