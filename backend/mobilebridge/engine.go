@@ -42,6 +42,9 @@ type cacheProvider interface{ Cache() CacheBackend }
 // mediaProvider is implemented by engines that can stream video.
 type mediaProvider interface{ Media() MediaBackend }
 
+// logoutProvider is implemented by engines that can sign the user out.
+type logoutProvider interface{ LogoutBackend }
+
 type coreEngine struct {
 	*core.Engine
 	GalleryReader
@@ -194,6 +197,9 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 		root.Handle("/v1/auth/", NewAuthMux(context.Background(), ap.Auth(), ap.Tracker()))
 		root.Handle("/v1/drives", NewDriveMux(ap.Drives()))
 		root.Handle("/v1/drives/", NewDriveMux(ap.Drives()))
+	}
+	if lp, ok := eng.(logoutProvider); ok {
+		root.Handle("/v1/auth/logout", NewLogoutMux(lp))
 	}
 	if ip, ok := eng.(imageProvider); ok {
 		root.Handle("/v1/gallery/images/", NewImageMux(ip.Images(), eng.ActiveChannelID))
