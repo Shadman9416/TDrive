@@ -1,0 +1,34 @@
+TASK: add the data layer for the Flutter file manager. Flutter app at /root/src/TDrive/flutter_app (package name `tdrive_flutter`, Riverpod 3 - use Notifier/NotifierProvider, `.value` not `.valueOrNull`, NO StateProvider). You cannot run commands; the orchestrator runs format/analyze/tests afterwards. Only create and edit files. Do NOT run any shell commands. Do NOT edit pubspec.yaml, anything under android/, lib/ui/, or any file not listed below.
+
+BACKEND CONTRACT (another job builds it; code against it exactly):
+  GET /v1/files/folder?parent=<id>   (omit the parent query param for root)
+    -> {"folders":[{"id":"..","name":"..","parent_id":".."}],"files":[{"msg_id":123,"name":"a.pdf","size":1024,"parent_id":"..","upload_time":1700000000,"encrypted":false,"plaintext_size":0,"revision":1}]}   upload_time = unix seconds. Arrays are never null, but parse defensively.
+  GET /v1/files/storage -> {"used_bytes":123456}
+
+EXISTING CODE FACTS (do not redefine):
+- lib/api/bridge_client.dart has `class BridgeException implements Exception { final String code; final String message; const BridgeException(this.code, this.message); }`, abstract classes GalleryApi, AuthApi, CacheApi, DriveApi, MediaApi, and `class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi, MediaApi { final Dio _dio; ... }` with private helper `Future<Map<String, dynamic>> _getJson(String path, {Map<String, dynamic>? queryParameters, String method = 'GET', Map<String, dynamic>? payload})` which throws BridgeException on HTTP/network errors. Example existing method: `@override Future<CacheUsage> cacheUsage() async => CacheUsage.fromJson(await _getJson('/v1/cache'));` Query params example: `queryParameters: {'limit': limit, 'cursor': ?cursor}` (null-aware map entry syntax is used).
+- Providers that expose API clients are overridden in main, e.g. in lib/state/gallery_providers.dart: `final mediaApiProvider = Provider<MediaApi>((ref) => throw UnimplementedError('override in main'));`
+- Models use `factory X.fromJson(Map<String, dynamic> j) => X(field: (j['k'] as String?) ?? '', ...)` style (tolerant, defaults when missing).
+- Tests build a client like: `BridgeClient(Dio()..httpClientAdapter = rec, baseUrl: 'http://127.0.0.1:1', token: 't')` (check the exact named params by mirroring test/media_api_test.dart, which defines a `_Rec implements HttpClientAdapter` recording `last` RequestOptions and replying with a canned body/status via `ResponseBody.fromString(body, status)`).
+
+DO THIS:
+1. CREATE lib/models/files.dart:
+   - `class DriveFolder { final String id; final String name; final String parentId; const ...; factory fromJson }`
+   - `class DriveFile { final int msgId; final String name; final int size; final String parentId; final DateTime uploadTime (from unix seconds, UTC; 0 => DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)); final bool encrypted; final int plaintextSize; final int revision; ... }` with getters: `String get extension` (lower-case, text after last '.', '' if none), `bool get isPhoto` (jpg, jpeg, png, gif, webp, heic, heif, bmp), `bool get isVideo` (mp4, mov, mkv, webm, m4v, 3gp, avi), `int get displaySize` (plaintextSize if encrypted && plaintextSize > 0 else size).
+   - `class DriveContents { final List<DriveFolder> folders; final List<DriveFile> files; const DriveContents({this.folders = const [], this.files = const []}); factory fromJson }` (null/missing arrays => empty).
+2. EDIT lib/api/bridge_client.dart (strictly additive; import '../models/files.dart'):
+   - add `abstract class FilesApi { Future<DriveContents> folderContents(String parentId); Future<int> storageUsed(); }` after MediaApi
+   - add FilesApi to the `implements` list of BridgeClient and implement both: folderContents sends queryParameters {'parent': parentId} ONLY when parentId is non-empty; storageUsed returns (json['used_bytes'] as num?)?.toInt() ?? 0.
+3. CREATE lib/state/files_providers.dart (imports flutter_riverpod/flutter_riverpod.dart, ../api/bridge_client.dart, ../models/files.dart):
+   - `final filesApiProvider = Provider<FilesApi>((ref) => throw UnimplementedError('override in main'));`
+   - `final folderContentsProvider = FutureProvider.autoDispose.family<DriveContents, String>((ref, parentId) => ref.watch(filesApiProvider).folderContents(parentId));`
+   - `enum FileSortKey { name, date, size }`; `class FileSort { final FileSortKey key; final bool ascending; const FileSort({this.key = FileSortKey.name, this.ascending = true}); FileSort copyWith(...); ==/hashCode }`
+   - `class FileSortNotifier extends Notifier<FileSort> { build() => const FileSort(); void set(FileSort s) => state = s; }` and `final fileSortProvider = NotifierProvider<FileSortNotifier, FileSort>(FileSortNotifier.new);` with a comment `// TODO: persist across launches (needs shared_preferences)`.
+   - `typedef PathEntry = ({String id, String name});` `class FolderPathNotifier extends Notifier<List<PathEntry>>` with build() => const [], `push(String id, String name)`, `popTo(int index)` (keep entries 0..index inclusive; index -1 => root/empty), `pop()` (remove last if any), `reset()`. `final folderPathProvider = NotifierProvider<FolderPathNotifier, List<PathEntry>>(FolderPathNotifier.new);` Always assign a NEW list to state.
+   - `String currentParentId(List<PathEntry> path) => path.isEmpty ? '' : path.last.id;`
+   - pure `DriveContents sortDriveContents(DriveContents c, FileSort s)`: folders ALWAYS first; folders sorted by name case-insensitive, direction follows `s.ascending`; files sorted by s.key (name: case-insensitive compare of name; date: uploadTime; size: displaySize), reversed when !ascending, ties broken by name (case-insensitive ascending) then msgId. Return new lists; do not mutate input.
+4. CREATE tests (flutter_test, import 'package:tdrive_flutter/...'):
+   - test/files_models_test.dart: parsing full + missing fields + null arrays, isPhoto/isVideo/extension (incl. uppercase 'IMG.JPG', no extension, 'a.tar.gz'), displaySize rule, uploadTime from unix seconds.
+   - test/files_client_test.dart: mirror media_api_test.dart's recorder: root request has NO 'parent' query param, nested sends parent=<id>, path is /v1/files/folder, Authorization header present, parsing, HTTP 500 with body {"error":"x","code":"internal"} => throws BridgeException (check how existing tests assert error mapping in media_api_test.dart/gallery_client_test.dart and mirror it), storageUsed parses used_bytes.
+   - test/files_providers_test.dart: use ProviderContainer. sortDriveContents rules (folders first, case-insensitive 'b' vs 'A', size asc/desc, date asc/desc, tie-break, input not mutated); folderPath push/popTo/pop/reset and currentParentId; fileSortProvider default name ascending and set().
+Keep code idiomatic, null-safe, with doc comments on public members. Reply with a short list of files created/edited.

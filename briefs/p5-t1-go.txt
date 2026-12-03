@@ -1,0 +1,42 @@
+TASK: add read-only file-manager routes to the Go mobile bridge. Repo root /root/src/TDrive, package `mobilebridge` in backend/mobilebridge (Go module name `TDrive`). You cannot run commands; the orchestrator runs gofmt/vet/tests afterwards. Only create and edit files. Do NOT run any shell commands.
+
+CREATE backend/mobilebridge/files.go and backend/mobilebridge/files_test.go. EDIT backend/mobilebridge/engine.go (small additions only). Leave everything else alone (gallery.go, media.go, images.go, auth*.go, logout.go, anything outside backend/mobilebridge).
+
+FACTS (already in the package, reuse them, do not redefine):
+- func withChannel(activeChannel func() int64, fn func(w http.ResponseWriter, r *http.Request, channelID int64)) http.HandlerFunc  // writes 503 {"error":"no active drive","code":"unavailable"} when channel==0
+- func writeAPIError(w http.ResponseWriter, status int, msg, code string)
+- func writeEncodedJSON(w http.ResponseWriter, status int, v any)
+- func normalizeFolderID(id string) string   // "root" -> ""
+- const galleryRequestTimeout = 10 * time.Second (reuse it)
+- type apiError struct{Error string `json:"error"`; Code string `json:"code"`}
+- Existing routes are built like: mux := http.NewServeMux(); mux.HandleFunc("GET /v1/gallery/timeline", withChannel(activeChannel, func(w http.ResponseWriter, req *http.Request, channelID int64){ ctx, cancel := context.WithTimeout(req.Context(), galleryRequestTimeout); defer cancel(); ... }))
+- Import alias used in gallery.go: readservice "TDrive/backend/services/read"
+- readservice types: Folder{ID, Name, ParentID string; Revision int64}; File{MsgID int64; ContentMsgID int64; ContentHash string; Revision int64; UploadUUID string; PartCount int; Name string; Size int64; ParentID string; UploadTime int64; UploaderID int64; Encrypted bool; PlaintextSize int64}; FileSystem{Folders []Folder; Files []File}
+- The real service *readservice.Service already has these methods (so it satisfies the new interface as-is): FolderContentsContext(ctx context.Context, channelID int64, parentID string) (readservice.FileSystem, error) and StorageUsed(channelID int64) (int64, error).
+
+files.go must contain:
+1. `type FilesReader interface { FolderContentsContext(ctx context.Context, channelID int64, parentID string) (readservice.FileSystem, error); StorageUsed(channelID int64) (int64, error) }`
+2. `func NewFilesMux(r FilesReader, activeChannel func() int64) http.Handler` with:
+   - `GET /v1/files/folder` : query `parent` (empty or "root" => root; use normalizeFolderID). Response 200 JSON: {"folders":[{"id","name","parent_id"}],"files":[{"msg_id","name","size","parent_id","upload_time","encrypted","plaintext_size","revision"}]}. Slices must never be nil (encode as [] when empty). Do NOT expose ContentHash, UploadUUID, PartCount, ContentMsgID, UploaderID. JSON field tags in snake_case exactly as listed.
+   - `GET /v1/files/storage` : 200 {"used_bytes": N}.
+   - On reader error: log nothing sensitive, respond writeAPIError(w, 500, "internal error", "internal") - NEVER put err.Error() in the response body.
+   - Always use withChannel and a context.WithTimeout(req.Context(), galleryRequestTimeout).
+3. Response structs named filesFolderJSON / filesFileJSON / filesFolderContentsJSON / filesStorageJSON.
+
+engine.go edits (find the existing similar lines and mirror them):
+- next to `type mediaProvider interface{ Media() MediaBackend }` add `// filesProvider is implemented by engines that expose the file manager.` and `type filesProvider interface{ Files() FilesReader }`
+- next to `func (c *coreEngine) Media() MediaBackend { return c.media }` add `func (c *coreEngine) Files() FilesReader { return c.Engine.ReadService() }`
+- in the route registration block, right after the `if mp, ok := eng.(mediaProvider); ok { root.Handle("/v1/media/", ...) }` block and BEFORE `root.Handle("/", NewGalleryMux(...))`, add:
+  if fp, ok := eng.(filesProvider); ok { root.Handle("/v1/files/", NewFilesMux(fp.Files(), eng.ActiveChannelID)) }
+(Go requires gofmt style with tabs.)
+
+files_test.go (package mobilebridge, std testing + net/http/httptest + encoding/json, look at how other *_test.go files in the package build requests; keep it self-contained with a fake): fake reader records the parentID it was called with and returns canned FileSystem / error. Tests:
+- root listing (no parent param): reader got "" ; JSON has the right fields; secret fields (content_hash, upload_uuid, part_count) are absent from the raw body.
+- parent=abc passes "abc"; parent=root passes "".
+- empty folder returns `"folders":[]` and `"files":[]` (check the raw body contains those, not null).
+- no active channel (activeChannel returns 0) => 503.
+- reader error with message "SECRET-DB-PATH" => 500 and body does NOT contain "SECRET-DB-PATH".
+- storage returns used_bytes; storage reader error => 500 generic.
+- wrong method (POST /v1/files/folder) => 405 or 404 (assert status != 200).
+
+When finished, reply with a short list of files created/edited. No other output needed.
