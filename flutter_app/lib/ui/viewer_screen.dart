@@ -121,6 +121,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   '${_currentIndex + 1} / ${widget.source.totalCount}',
                 ),
                 leading: IconButton(
+                  tooltip: 'Close',
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.of(context).pop(),
                 ),

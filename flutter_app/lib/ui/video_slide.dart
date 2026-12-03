@@ -33,6 +33,7 @@ class VideoSlide extends ConsumerStatefulWidget {
 }
 
 class _VideoSlideState extends ConsumerState<VideoSlide> {
+  int _gen = 0;
   bool _opening = false;
   bool _error = false;
   MediaApi? _mediaApi;
@@ -55,6 +56,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
   }
 
   Future<void> _teardown({required bool notify}) async {
+    _gen++;
     final stream = _stream;
     _stream = null;
     final mediaApi = _mediaApi;
@@ -91,13 +93,14 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
       _error = false;
     });
 
+    final gen = _gen;
     MediaStream? stream;
     MediaApi? mediaApi;
     try {
       mediaApi = ref.read(mediaApiProvider);
       _mediaApi = mediaApi;
       stream = await mediaApi!.openMedia(widget.item.msgId);
-      if (!mounted || !widget.active) {
+      if (!mounted || !widget.active || gen != _gen) {
         await mediaApi.closeMedia(stream.token);
         return;
       }
@@ -123,7 +126,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
       controller.addListener(_onControllerUpdate);
       await controller.initialize();
 
-      if (!mounted || !widget.active) {
+      if (!mounted || !widget.active || gen != _gen) {
         await _teardown(notify: false);
         return;
       }
@@ -243,6 +246,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
                   children: [
                     IconButton(
                       key: const Key('video_play_toggle'),
+                      tooltip: 'Play or pause',
                       icon: Icon(
                         controller.value.isPlaying
                             ? Icons.pause
