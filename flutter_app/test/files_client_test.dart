@@ -32,38 +32,41 @@ BridgeClient _client(_Rec r) => BridgeClient(
 );
 
 void main() {
-  test('folderContents root request omits parent query param and sends auth', () async {
-    final r = _Rec(
-      jsonEncode({
-        'folders': [
-          {'id': 'f-1', 'name': 'Photos', 'parent_id': ''},
-        ],
-        'files': [
-          {
-            'msg_id': 42,
-            'name': 'notes.txt',
-            'size': 512,
-            'parent_id': '',
-            'upload_time': 1700000000,
-            'encrypted': false,
-            'plaintext_size': 0,
-            'revision': 1,
-          },
-        ],
-      }),
-    );
+  test(
+    'folderContents root request omits parent query param and sends auth',
+    () async {
+      final r = _Rec(
+        jsonEncode({
+          'folders': [
+            {'id': 'f-1', 'name': 'Photos', 'parent_id': ''},
+          ],
+          'files': [
+            {
+              'msg_id': 42,
+              'name': 'notes.txt',
+              'size': 512,
+              'parent_id': '',
+              'upload_time': 1700000000,
+              'encrypted': false,
+              'plaintext_size': 0,
+              'revision': 1,
+            },
+          ],
+        }),
+      );
 
-    final contents = await _client(r).folderContents('');
-    expect(r.last!.method, 'GET');
-    expect(r.last!.path, endsWith('/v1/files/folder'));
-    expect(r.last!.queryParameters.containsKey('parent'), isFalse);
-    expect(r.last!.headers['Authorization'], 'Bearer t');
+      final contents = await _client(r).folderContents('');
+      expect(r.last!.method, 'GET');
+      expect(r.last!.path, endsWith('/v1/files/folder'));
+      expect(r.last!.queryParameters.containsKey('parent'), isFalse);
+      expect(r.last!.headers['Authorization'], 'Bearer t');
 
-    expect(contents.folders, hasLength(1));
-    expect(contents.folders.first.name, 'Photos');
-    expect(contents.files, hasLength(1));
-    expect(contents.files.first.msgId, 42);
-  });
+      expect(contents.folders, hasLength(1));
+      expect(contents.folders.first.name, 'Photos');
+      expect(contents.files, hasLength(1));
+      expect(contents.files.first.msgId, 42);
+    },
+  );
 
   test('folderContents nested request sends parent query param', () async {
     final r = _Rec(jsonEncode({'folders': [], 'files': []}));

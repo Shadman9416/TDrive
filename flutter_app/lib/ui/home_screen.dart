@@ -198,7 +198,7 @@ class HomeScreen extends ConsumerWidget {
                     _StorageCard(
                       cacheAsync: cacheAsync,
                       onTap: () =>
-                          ref.read(shellTabProvider.notifier).select(3),
+                          ref.read(shellTabProvider.notifier).select(4),
                     ),
                   ],
                 ),

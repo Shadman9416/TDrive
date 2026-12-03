@@ -5,12 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/home_providers.dart';
 import 'albums_screen.dart';
+import 'files_screen.dart';
 import 'home_screen.dart';
 import 'photos_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 
-/// Signed-in shell: four tabs behind a floating glass nav bar.
+/// Signed-in shell: five tabs behind a floating glass nav bar.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -26,6 +27,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     (Icons.home_rounded, 'Home'),
     (Icons.grid_view_rounded, 'Photos'),
     (Icons.photo_album_rounded, 'Albums'),
+    (Icons.folder_rounded, 'Files'),
     (Icons.settings_rounded, 'Settings'),
   ];
 
@@ -33,6 +35,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     HomeScreen.new,
     PhotosScreen.new,
     AlbumsScreen.new,
+    FilesScreen.new,
     _settingsTab,
   ];
 

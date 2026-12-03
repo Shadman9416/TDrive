@@ -9,7 +9,7 @@ final recentPageProvider = FutureProvider.autoDispose<GalleryPage>(
   retry: (retryCount, error) => null,
 );
 
-/// Index of the active tab in the app shell (0 Home, 1 Photos, 2 Albums, 3 Settings).
+/// Index of the active tab in the app shell (0 Home, 1 Photos, 2 Albums, 3 Files, 4 Settings).
 class ShellTab extends Notifier<int> {
   @override
   int build() => 0;

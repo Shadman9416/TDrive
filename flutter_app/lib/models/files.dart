@@ -10,11 +10,7 @@ class DriveFolder {
   final String parentId;
 
   /// Creates a [DriveFolder].
-  const DriveFolder({
-    required this.id,
-    required this.name,
-    this.parentId = '',
-  });
+  const DriveFolder({required this.id, required this.name, this.parentId = ''});
 
   /// Parses a [DriveFolder] from a bridge JSON object.
   factory DriveFolder.fromJson(Map<String, dynamic> j) => DriveFolder(

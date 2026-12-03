@@ -23,6 +23,8 @@ class ImageSession {
       '$baseUrl/$msgId/$kind?revision=$revision';
 
   String thumbnailUrl(GalleryItem i) => _url(i.msgId, i.revision, 'thumbnail');
+  String thumbnailUrlFor(int msgId, int revision) =>
+      _url(msgId, revision, 'thumbnail');
   String previewUrl(GalleryItem i) => _url(i.msgId, i.revision, 'preview');
   String originalUrl(GalleryItem i) => _url(i.msgId, i.revision, 'original');
 

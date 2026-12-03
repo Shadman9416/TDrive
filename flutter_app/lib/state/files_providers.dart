@@ -12,6 +12,7 @@ final filesApiProvider = Provider<FilesApi>(
 final folderContentsProvider = FutureProvider.autoDispose
     .family<DriveContents, String>(
       (ref, parentId) => ref.watch(filesApiProvider).folderContents(parentId),
+      retry: (retryCount, error) => null,
     );
 
 /// Sort field for file manager listings.
@@ -29,10 +30,8 @@ class FileSort {
   const FileSort({this.key = FileSortKey.name, this.ascending = true});
 
   /// Returns a copy with the specified fields replaced.
-  FileSort copyWith({FileSortKey? key, bool? ascending}) => FileSort(
-    key: key ?? this.key,
-    ascending: ascending ?? this.ascending,
-  );
+  FileSort copyWith({FileSortKey? key, bool? ascending}) =>
+      FileSort(key: key ?? this.key, ascending: ascending ?? this.ascending);
 
   @override
   bool operator ==(Object other) =>
@@ -100,7 +99,8 @@ final folderPathProvider =
     );
 
 /// Returns the folder ID at the top of [path], or empty string for root.
-String currentParentId(List<PathEntry> path) => path.isEmpty ? '' : path.last.id;
+String currentParentId(List<PathEntry> path) =>
+    path.isEmpty ? '' : path.last.id;
 
 /// Returns a sorted copy of [c] according to [s] without mutating [c].
 ///

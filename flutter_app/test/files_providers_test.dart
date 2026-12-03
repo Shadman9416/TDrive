@@ -14,73 +14,82 @@ DriveFile _file({
   msgId: msgId,
   name: name,
   size: size,
-  uploadTime: DateTime.fromMillisecondsSinceEpoch(uploadSec * 1000, isUtc: true),
+  uploadTime: DateTime.fromMillisecondsSinceEpoch(
+    uploadSec * 1000,
+    isUtc: true,
+  ),
   encrypted: encrypted,
   plaintextSize: plaintextSize,
 );
 
 void main() {
   group('sortDriveContents', () {
-    test('sorts folders and files case-insensitively without mutating input', () {
-      final originalFolders = [
-        const DriveFolder(id: '2', name: 'b'),
-        const DriveFolder(id: '1', name: 'A'),
-      ];
-      final originalFiles = [
-        _file(msgId: 2, name: 'b.txt'),
-        _file(msgId: 1, name: 'A.txt'),
-      ];
-      final input = DriveContents(
-        folders: originalFolders,
-        files: originalFiles,
-      );
+    test(
+      'sorts folders and files case-insensitively without mutating input',
+      () {
+        final originalFolders = [
+          const DriveFolder(id: '2', name: 'b'),
+          const DriveFolder(id: '1', name: 'A'),
+        ];
+        final originalFiles = [
+          _file(msgId: 2, name: 'b.txt'),
+          _file(msgId: 1, name: 'A.txt'),
+        ];
+        final input = DriveContents(
+          folders: originalFolders,
+          files: originalFiles,
+        );
 
-      final asc = sortDriveContents(
-        input,
-        const FileSort(key: FileSortKey.name, ascending: true),
-      );
-      expect(asc.folders.map((f) => f.name), ['A', 'b']);
-      expect(asc.files.map((f) => f.name), ['A.txt', 'b.txt']);
+        final asc = sortDriveContents(
+          input,
+          const FileSort(key: FileSortKey.name, ascending: true),
+        );
+        expect(asc.folders.map((f) => f.name), ['A', 'b']);
+        expect(asc.files.map((f) => f.name), ['A.txt', 'b.txt']);
 
-      final desc = sortDriveContents(
-        input,
-        const FileSort(key: FileSortKey.name, ascending: false),
-      );
-      expect(desc.folders.map((f) => f.name), ['b', 'A']);
-      expect(desc.files.map((f) => f.name), ['b.txt', 'A.txt']);
+        final desc = sortDriveContents(
+          input,
+          const FileSort(key: FileSortKey.name, ascending: false),
+        );
+        expect(desc.folders.map((f) => f.name), ['b', 'A']);
+        expect(desc.files.map((f) => f.name), ['b.txt', 'A.txt']);
 
-      // Input lists remain untouched.
-      expect(input.folders.map((f) => f.name), ['b', 'A']);
-      expect(input.files.map((f) => f.name), ['b.txt', 'A.txt']);
-    });
+        // Input lists remain untouched.
+        expect(input.folders.map((f) => f.name), ['b', 'A']);
+        expect(input.files.map((f) => f.name), ['b.txt', 'A.txt']);
+      },
+    );
 
-    test('sorts files by displaySize asc and desc with name/msgId tie-break', () {
-      final f1 = _file(msgId: 10, name: 'b.bin', size: 200);
-      final f2 = _file(
-        msgId: 20,
-        name: 'A.bin',
-        size: 500,
-        encrypted: true,
-        plaintextSize: 200,
-      );
-      final f3 = _file(msgId: 5, name: 'a.bin', size: 200);
-      final f4 = _file(msgId: 30, name: 'big.bin', size: 900);
-      final input = DriveContents(files: [f1, f2, f3, f4]);
+    test(
+      'sorts files by displaySize asc and desc with name/msgId tie-break',
+      () {
+        final f1 = _file(msgId: 10, name: 'b.bin', size: 200);
+        final f2 = _file(
+          msgId: 20,
+          name: 'A.bin',
+          size: 500,
+          encrypted: true,
+          plaintextSize: 200,
+        );
+        final f3 = _file(msgId: 5, name: 'a.bin', size: 200);
+        final f4 = _file(msgId: 30, name: 'big.bin', size: 900);
+        final input = DriveContents(files: [f1, f2, f3, f4]);
 
-      final asc = sortDriveContents(
-        input,
-        const FileSort(key: FileSortKey.size, ascending: true),
-      );
-      // 200-byte files tie: 'a.bin'(5), 'A.bin'(20) case-insensitive tie -> msgId, then 'b.bin'(10)
-      expect(asc.files.map((f) => f.msgId), [5, 20, 10, 30]);
+        final asc = sortDriveContents(
+          input,
+          const FileSort(key: FileSortKey.size, ascending: true),
+        );
+        // 200-byte files tie: 'a.bin'(5), 'A.bin'(20) case-insensitive tie -> msgId, then 'b.bin'(10)
+        expect(asc.files.map((f) => f.msgId), [5, 20, 10, 30]);
 
-      final desc = sortDriveContents(
-        input,
-        const FileSort(key: FileSortKey.size, ascending: false),
-      );
-      // Primary descending by size, ties still broken by name asc then msgId asc.
-      expect(desc.files.map((f) => f.msgId), [30, 5, 20, 10]);
-    });
+        final desc = sortDriveContents(
+          input,
+          const FileSort(key: FileSortKey.size, ascending: false),
+        );
+        // Primary descending by size, ties still broken by name asc then msgId asc.
+        expect(desc.files.map((f) => f.msgId), [30, 5, 20, 10]);
+      },
+    );
 
     test('sorts files by uploadTime asc and desc with tie-break', () {
       final f1 = _file(msgId: 2, name: 'b.txt', uploadSec: 100);
@@ -115,10 +124,11 @@ void main() {
       notifier.push('f2', '2026');
       notifier.push('f3', 'Taxes');
 
-      expect(
-        container.read(folderPathProvider).map((e) => e.id),
-        ['f1', 'f2', 'f3'],
-      );
+      expect(container.read(folderPathProvider).map((e) => e.id), [
+        'f1',
+        'f2',
+        'f3',
+      ]);
       expect(currentParentId(container.read(folderPathProvider)), 'f3');
 
       notifier.popTo(0);
