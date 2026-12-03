@@ -45,10 +45,15 @@ class _FileDetailsSheetState extends ConsumerState<FileDetailsSheet> {
   @override
   void dispose() {
     final controller = _controller;
-    final active = controller.isActive;
+    final fileId = widget.file.msgId;
+    // Only clean up a download that belongs to this sheet's file; a newer
+    // sheet may already own the shared controller.
+    final owns = controller.currentMsgId == fileId;
+    final active = owns && controller.isActive;
     Future.microtask(() async {
+      if (!owns || controller.currentMsgId != fileId) return;
       if (active) await controller.cancel();
-      controller.reset();
+      if (controller.currentMsgId == fileId) controller.reset();
     });
     super.dispose();
   }
@@ -93,7 +98,8 @@ class _FileDetailsSheetState extends ConsumerState<FileDetailsSheet> {
   @override
   Widget build(BuildContext context) {
     final file = widget.file;
-    final dl = ref.watch(downloadControllerProvider);
+    final shared = ref.watch(downloadControllerProvider);
+    final dl = shared.msgId == file.msgId ? shared : const DownloadUiState();
     final typeLabel = file.extension.isEmpty
         ? 'File'
         : file.extension.toUpperCase();

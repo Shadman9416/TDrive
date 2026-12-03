@@ -4,18 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-String formatBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  var v = bytes / 1024;
-  var i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return '${v.toStringAsFixed(v >= 100 ? 0 : 1)} ${units[i]}';
-}
-
 /// Round frosted-glass icon button used on top of photos and video.
 class GlassIconButton extends StatelessWidget {
   final IconData icon;
@@ -29,7 +17,7 @@ class GlassIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
-    this.size = 44,
+    this.size = 48,
     this.iconSize = 22,
   });
 
@@ -39,6 +27,7 @@ class GlassIconButton extends StatelessWidget {
       message: tooltip,
       child: Semantics(
         button: true,
+        enabled: onPressed != null,
         label: tooltip,
         excludeSemantics: true,
         child: ClipOval(
@@ -124,7 +113,7 @@ class ViewerTopBar extends StatelessWidget {
                 )
               else
                 // Keeps the title centred against the back button.
-                const SizedBox(width: 44),
+                const SizedBox(width: 48),
             ],
           ),
         ),

@@ -118,6 +118,54 @@ void main() {
     expect(find.text('Download'), findsOneWidget);
   });
 
+  testWidgets('a new sheet never shows another file\'s download', (t) async {
+    final api = _FakeDownloadsApi(); // downloads stay running
+    final a = _file(msgId: 1, name: 'a.pdf');
+    final b = _file(msgId: 2, name: 'b.pdf');
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          downloadsApiProvider.overrideWithValue(api),
+          downloadPollIntervalProvider.overrideWithValue(
+            const Duration(milliseconds: 10),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Column(
+                children: [
+                  ElevatedButton(
+                    onPressed: () => showFileDetailsSheet(context, a),
+                    child: const Text('Open A'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => showFileDetailsSheet(context, b),
+                    child: const Text('Open B'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Open A'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Download'));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(find.text('Download'), findsNothing); // A is downloading
+
+    await t.tapAt(const Offset(10, 10)); // dismiss A's sheet
+    await t.pumpAndSettle();
+    await t.tap(find.text('Open B'));
+    await t.pumpAndSettle();
+
+    expect(find.text('b.pdf'), findsOneWidget);
+    expect(find.text('Download'), findsOneWidget); // B starts clean
+  });
+
   testWidgets('download shows progress then Open button and calls openFile', (
     t,
   ) async {

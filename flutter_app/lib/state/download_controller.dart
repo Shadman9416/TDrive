@@ -19,7 +19,12 @@ typedef OpenResultLite = ({bool opened, String message});
 final openFileProvider = Provider<Future<OpenResultLite> Function(String path)>(
   (ref) {
     return (path) async {
-      final result = await OpenFilex.open(path);
+      final OpenResult result;
+      try {
+        result = await OpenFilex.open(path);
+      } catch (_) {
+        return (opened: false, message: 'Could not open this file');
+      }
       return switch (result.type) {
         ResultType.done => (opened: true, message: ''),
         ResultType.noAppToOpen => (
@@ -101,12 +106,11 @@ class DownloadController extends Notifier<DownloadUiState> {
     );
 
     try {
-      final id = await ref.read(downloadsApiProvider).startDownload(file.msgId);
-      if (_disposed) return;
-      if (gen != _generation) {
-        unawaited(
-          ref.read(downloadsApiProvider).cancelDownload(id).catchError((_) {}),
-        );
+      final api = ref.read(downloadsApiProvider);
+      final id = await api.startDownload(file.msgId);
+      if (_disposed || gen != _generation) {
+        // Superseded or closed while starting: stop the engine's download too.
+        unawaited(api.cancelDownload(id).catchError((_) {}));
         return;
       }
       _activeId = id;
@@ -140,6 +144,9 @@ class DownloadController extends Notifier<DownloadUiState> {
 
   /// Cancels the active download if any and stops polling.
   /// True while a download is starting or running.
+  /// Message id of the file this state belongs to, if any.
+  Object? get currentMsgId => _disposed ? null : state.msgId;
+
   bool get isActive =>
       state.phase == DownloadPhase.starting ||
       state.phase == DownloadPhase.running;

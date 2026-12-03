@@ -91,6 +91,19 @@ void main() {
     expect(d.polls, greaterThan(300));
   });
 
+  test('reopening during a running setup follows it to the end', () async {
+    final d = SlowDrive([run(10), run(500), const SetupStatus(state: 'done')])
+      ..started = true; // the engine is already setting up
+    final c = make(d);
+    addTearDown(c.dispose);
+    c.listen(sessionProvider, (_, _) {});
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final s = c.read(sessionProvider);
+    expect(s.phase, SessionPhase.ready);
+    expect(s.setup, isNull);
+    expect(d.polls, greaterThan(2));
+  });
+
   test('failure is surfaced with its message and can be retried', () async {
     final d = SlowDrive([
       run(10),

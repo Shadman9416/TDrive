@@ -89,7 +89,7 @@ class ThumbnailFetcher extends ChangeNotifier {
   /// request, and a 429 is not retried (the global pause still applies).
   Future<void> preload(String url, CancelToken cancel) async {
     if (_disposed || cancel.isCancelled || cachedBig(url) != null) return;
-    if (pausedNow || _active > maxConcurrent - reservedSlots) return;
+    if (pausedNow || _active >= maxConcurrent - reservedSlots) return;
     try {
       await fetch(url, cancel, big: true, background: true);
     } catch (_) {
@@ -137,6 +137,7 @@ class ThumbnailFetcher extends ChangeNotifier {
             validateStatus: (_) => true,
           ),
         );
+        if (_disposed) throw const ThumbnailException(null);
         final status = res.statusCode ?? 0;
         if (status == 200) {
           final bytes = Uint8List.fromList(res.data ?? const []);
@@ -196,6 +197,7 @@ class ThumbnailFetcher extends ChangeNotifier {
 
   Future<void> _acquire(CancelToken cancel) async {
     while (_active >= maxConcurrent) {
+      if (_disposed) throw const ThumbnailException(null);
       _throwIfCancelled(cancel);
       final c = Completer<void>();
       _slotWaiters.add(c);
@@ -240,6 +242,7 @@ class ThumbnailFetcher extends ChangeNotifier {
       'tdrive: Telegram rate limit, pausing thumbnails ${d.inMilliseconds}ms '
       '(hit #$rateLimitHits)',
     );
+    if (_disposed) return;
     final until = DateTime.now().add(d);
     if (_pausedUntil == null || until.isAfter(_pausedUntil!)) {
       _pausedUntil = until;
@@ -266,6 +269,10 @@ class ThumbnailFetcher extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _resumeTimer?.cancel();
+    while (_slotWaiters.isNotEmpty) {
+      final c = _slotWaiters.removeFirst();
+      if (!c.isCompleted) c.complete();
+    }
     super.dispose();
   }
 }

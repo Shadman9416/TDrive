@@ -165,8 +165,13 @@ class SessionNotifier extends Notifier<SessionState> {
     }
   }
 
+  /// Overlapping actions share one busy flag: it clears only when the last
+  /// one finishes.
+  int _activeRuns = 0;
+
   Future<void> _run(Future<void> Function() action) async {
     if (!ref.mounted) return;
+    _activeRuns++;
     state = state.copyWith(busy: true, error: null);
     try {
       await action();
@@ -179,7 +184,8 @@ class SessionNotifier extends Notifier<SessionState> {
         state = state.copyWith(error: 'Something went wrong');
       }
     } finally {
-      if (ref.mounted) {
+      _activeRuns--;
+      if (ref.mounted && _activeRuns == 0) {
         state = state.copyWith(busy: false);
       }
     }
@@ -197,6 +203,14 @@ class SessionNotifier extends Notifier<SessionState> {
       final stage = await _refreshOnce();
       if (!ref.mounted) return;
       if (state.error != null) return;
+      if (state.setup?.running == true) {
+        // A setup started earlier is still running: follow it to the end,
+        // then re-read the state (the drive is ready or setup failed).
+        await _watchSetup();
+        if (!ref.mounted) return;
+        await _refreshOnce();
+        return;
+      }
       if (state.phase != previousPhase) return;
       final waiting =
           settle &&

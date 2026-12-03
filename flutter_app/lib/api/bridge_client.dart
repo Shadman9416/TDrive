@@ -129,7 +129,8 @@ class BridgeClient
       throw const BridgeException('network', 'Cannot reach the TDrive engine');
     }
     return d
-        .map((e) => GalleryFolder.fromJson(e as Map<String, dynamic>))
+        .whereType<Map<String, dynamic>>()
+        .map(GalleryFolder.fromJson)
         .toList();
   }
 
@@ -198,7 +199,8 @@ class BridgeClient
   Future<List<DriveCandidate>> candidates() async {
     final j = await _getJson('/v1/drives/candidates');
     return ((j['candidates'] as List?) ?? const [])
-        .map((e) => DriveCandidate.fromJson(e as Map<String, dynamic>))
+        .whereType<Map<String, dynamic>>()
+        .map(DriveCandidate.fromJson)
         .toList();
   }
 

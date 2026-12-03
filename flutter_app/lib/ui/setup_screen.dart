@@ -34,9 +34,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     setState(() {
       _validationError = null;
     });
-    _apiIdController.clear();
-    _apiHashController.clear();
     await ref.read(sessionProvider.notifier).saveSetup(apiId, apiHash);
+    // Keep what was typed if the engine rejected it; wipe it once accepted.
+    if (mounted && ref.read(sessionProvider).error == null) {
+      _apiIdController.clear();
+      _apiHashController.clear();
+    }
   }
 
   @override

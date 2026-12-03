@@ -10,6 +10,7 @@ import '../models/images.dart';
 import '../state/gallery_providers.dart';
 import '../state/gallery_source.dart';
 import '../state/thumbnail_fetcher.dart';
+import 'file_row.dart' show formatBytes;
 import 'video_slide.dart';
 import 'viewer_chrome.dart';
 
@@ -62,6 +63,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   /// swipe direction, then the previous, then one more ahead. One at a time,
   /// photos only, cancelled as soon as the page changes.
   void _schedulePreload() {
+    if (!mounted) return;
     _preloadToken?.cancel('page changed');
     _preloadTimer?.cancel();
     final token = _preloadToken = CancelToken();
@@ -103,46 +105,52 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         children: [
           GestureDetector(
             onTap: () => setState(() => _showUi = !_showUi),
-            child: PageView.builder(
-              controller: _pageController,
-              itemCount: widget.source.totalCount,
-              physics: _currentScale > 1.01
-                  ? const NeverScrollableScrollPhysics()
-                  : const PageScrollPhysics(),
-              onPageChanged: (index) {
-                _preloadToken?.cancel('page changed');
-                _preloadTimer?.cancel();
-                setState(() {
-                  _direction = index >= _currentIndex ? 1 : -1;
-                  _currentIndex = index;
-                  _currentScale = 1.0;
-                });
-                _schedulePreload();
-              },
-              itemBuilder: (context, index) {
-                final item = widget.source.peek(index);
-                if (item == null) {
-                  WidgetsBinding.instance.addPostFrameCallback(
-                    (_) => widget.source.request(index),
+            // Rebuild when the source finishes loading a page, so a spinner
+            // for a not-yet-loaded photo turns into the photo.
+            child: ListenableBuilder(
+              listenable: widget.source,
+              builder: (context, _) => PageView.builder(
+                controller: _pageController,
+                itemCount: widget.source.totalCount,
+                physics: _currentScale > 1.01
+                    ? const NeverScrollableScrollPhysics()
+                    : const PageScrollPhysics(),
+                onPageChanged: (index) {
+                  _preloadToken?.cancel('page changed');
+                  _preloadTimer?.cancel();
+                  setState(() {
+                    _direction = index >= _currentIndex ? 1 : -1;
+                    _currentIndex = index;
+                    _currentScale = 1.0;
+                  });
+                  _schedulePreload();
+                },
+                itemBuilder: (context, index) {
+                  final item = widget.source.peek(index);
+                  if (item == null) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => widget.source.request(index),
+                    );
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (item.isVideo) {
+                    return buildVideoPage(item, index);
+                  }
+                  return _PhotoPage(
+                    key: ValueKey('photo-${item.msgId}'),
+                    item: item,
+                    session: widget.session,
+                    onFullLoaded: index == _currentIndex
+                        ? _schedulePreload
+                        : null,
+                    onScaleChanged: (scale) {
+                      if ((scale - _currentScale).abs() > 0.01) {
+                        setState(() => _currentScale = scale);
+                      }
+                    },
                   );
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (item.isVideo) {
-                  return buildVideoPage(item, index);
-                }
-                return _PhotoPage(
-                  item: item,
-                  session: widget.session,
-                  onFullLoaded: index == _currentIndex
-                      ? _schedulePreload
-                      : null,
-                  onScaleChanged: (scale) {
-                    if ((scale - _currentScale).abs() > 0.01) {
-                      setState(() => _currentScale = scale);
-                    }
-                  },
-                );
-              },
+                },
+              ),
             ),
           ),
           if (_showUi)
@@ -174,6 +182,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
   Widget buildVideoPage(GalleryItem item, int index) {
     return VideoSlide(
+      key: ValueKey('video-${item.msgId}'),
       item: item,
       session: widget.session,
       active: index == _currentIndex,
@@ -188,6 +197,7 @@ class _PhotoPage extends ConsumerStatefulWidget {
   final VoidCallback? onFullLoaded;
 
   const _PhotoPage({
+    super.key,
     required this.item,
     required this.session,
     required this.onScaleChanged,

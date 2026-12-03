@@ -139,7 +139,7 @@ void main() {
   testWidgets('empty album says so', (t) async {
     final s = src(0);
     await t.pumpWidget(host(MediaGrid(source: s, session: session)));
-    expect(find.text('No photos in this album'), findsOneWidget);
+    expect(find.text('No photos yet'), findsOneWidget);
     s.dispose();
   });
 

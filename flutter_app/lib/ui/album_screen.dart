@@ -87,6 +87,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
           source: _source!,
           session: s,
           onReload: _load,
+          emptyMessage: 'No photos in this album',
           onTap: (index, item) => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => ViewerScreen(

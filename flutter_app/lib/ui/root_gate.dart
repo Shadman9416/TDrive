@@ -63,6 +63,17 @@ class _SessionGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
+    // Once signed in, failures (switch drive, sign out) have no screen of
+    // their own, so surface them as a message.
+    ref.listen(sessionProvider.select((s) => s.error), (prev, next) {
+      if (next != null &&
+          next != prev &&
+          ref.read(sessionProvider).phase == SessionPhase.ready) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(next)));
+      }
+    });
     if (session.signedOut) {
       return const SignedOutScreen();
     }
@@ -76,19 +87,17 @@ class _SessionGate extends ConsumerWidget {
       SessionPhase.ready => const AppShell(),
     };
 
-    if (!session.busy) {
-      return screen;
-    }
-
+    // Always a Stack, so the screen keeps its state when the busy bar toggles.
     return Stack(
       children: [
         screen,
-        const Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: SafeArea(bottom: false, child: LinearProgressIndicator()),
-        ),
+        if (session.busy)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(bottom: false, child: LinearProgressIndicator()),
+          ),
       ],
     );
   }

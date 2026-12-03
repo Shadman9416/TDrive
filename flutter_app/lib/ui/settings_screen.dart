@@ -24,7 +24,16 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _clearCache(BuildContext context, WidgetRef ref) async {
     final api = ref.read(cacheApiProvider);
-    final usage = await api.cacheUsage();
+    final messenger = ScaffoldMessenger.of(context);
+    final CacheUsage usage;
+    try {
+      usage = await api.cacheUsage();
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not read the cache size')),
+      );
+      return;
+    }
     if (!context.mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -46,7 +55,15 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (ok == true) {
-      await api.clearCache();
+      try {
+        await api.clearCache();
+      } catch (_) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not clear the cache')),
+        );
+        return;
+      }
+      if (!context.mounted) return;
       ref.invalidate(cacheUsageProvider);
       ref.invalidate(albumsProvider);
     }

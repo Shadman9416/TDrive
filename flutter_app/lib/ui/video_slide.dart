@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
@@ -45,11 +46,13 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
   MediaStream? _stream;
   VideoPlayerController? _controller;
   Uint8List? _posterBytes;
+  CancelToken? _posterToken;
 
   @override
   void didUpdateWidget(VideoSlide oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.active && !widget.active) {
+    if ((oldWidget.active && !widget.active) ||
+        oldWidget.item.msgId != widget.item.msgId) {
       _teardown(notify: true);
     }
   }
@@ -63,6 +66,8 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
 
   Future<void> _teardown({required bool notify}) async {
     _gen++;
+    _posterToken?.cancel('closed');
+    _posterToken = null;
     final stream = _stream;
     _stream = null;
     final mediaApi = _mediaApi;
@@ -114,8 +119,9 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
 
       if (stream.thumbnailUrl.isNotEmpty) {
         final fetcher = ref.read(thumbnailFetcherProvider);
+        final posterToken = _posterToken = CancelToken();
         fetcher
-            .fetchUrl(stream.thumbnailUrl)
+            .fetch(stream.thumbnailUrl, posterToken)
             .then((bytes) {
               if (mounted && _stream == stream) {
                 setState(() => _posterBytes = bytes);
@@ -153,6 +159,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
       }
       if (mounted) {
         await _teardown(notify: true);
+        if (!mounted) return;
         setState(() {
           _error = true;
           _opening = false;
@@ -265,19 +272,28 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
             child: Row(
               children: [
                 Expanded(
-                  child: GestureDetector(
-                    key: const Key('video_seek_back_zone'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _togglePlay,
-                    onDoubleTap: () => _skip(const Duration(seconds: -10)),
+                  child: Semantics(
+                    button: true,
+                    label: 'Play or pause. Double tap to go back 10 seconds',
+                    child: GestureDetector(
+                      key: const Key('video_seek_back_zone'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _togglePlay,
+                      onDoubleTap: () => _skip(const Duration(seconds: -10)),
+                    ),
                   ),
                 ),
                 Expanded(
-                  child: GestureDetector(
-                    key: const Key('video_seek_forward_zone'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _togglePlay,
-                    onDoubleTap: () => _skip(const Duration(seconds: 10)),
+                  child: Semantics(
+                    button: true,
+                    label:
+                        'Play or pause. Double tap to skip forward 10 seconds',
+                    child: GestureDetector(
+                      key: const Key('video_seek_forward_zone'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _togglePlay,
+                      onDoubleTap: () => _skip(const Duration(seconds: 10)),
+                    ),
                   ),
                 ),
               ],
@@ -332,7 +348,7 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SizedBox(
-                    height: 32,
+                    height: 48,
                     child: SliderTheme(
                       data: SliderTheme.of(context).copyWith(
                         trackHeight: 5,
@@ -404,26 +420,34 @@ class _VideoSlideState extends ConsumerState<VideoSlide> {
     final fetcher = ref.read(thumbnailFetcherProvider);
     final thumbUrl = widget.session.thumbnailUrl(widget.item);
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _opening ? null : _playVideo,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: NetworkThumb(url: thumbUrl, fetcher: fetcher, isVideo: true),
-          ),
-          Container(
-            color: Colors.black26,
-            alignment: Alignment.center,
-            child: _opening
-                ? const CircularProgressIndicator(color: Colors.white)
-                : const GlassPlayButton(
-                    key: Key('video_play_button'),
-                    playing: false,
-                  ),
-          ),
-        ],
+    return Semantics(
+      button: true,
+      label: 'Play video',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _opening ? null : _playVideo,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: NetworkThumb(
+                url: thumbUrl,
+                fetcher: fetcher,
+                isVideo: true,
+              ),
+            ),
+            Container(
+              color: Colors.black26,
+              alignment: Alignment.center,
+              child: _opening
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const GlassPlayButton(
+                      key: Key('video_play_button'),
+                      playing: false,
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

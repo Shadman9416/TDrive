@@ -12,6 +12,7 @@ class MediaGrid extends ConsumerStatefulWidget {
   final ImageSession session;
   final void Function(int index, GalleryItem item)? onTap;
   final VoidCallback? onReload;
+  final String emptyMessage;
 
   const MediaGrid({
     super.key,
@@ -19,6 +20,7 @@ class MediaGrid extends ConsumerStatefulWidget {
     required this.session,
     this.onTap,
     this.onReload,
+    this.emptyMessage = 'No photos yet',
   });
 
   @override
@@ -30,7 +32,7 @@ class _MediaGridState extends ConsumerState<MediaGrid> {
   Widget build(BuildContext context) {
     final source = widget.source;
     if (source.totalCount == 0) {
-      return const Center(child: Text('No photos in this album'));
+      return Center(child: Text(widget.emptyMessage));
     }
     final thumb = ref.watch(thumbnailBuilderProvider);
     final placeholder = Theme.of(context).colorScheme.surfaceContainerHighest;
@@ -94,41 +96,48 @@ class _MediaGridState extends ConsumerState<MediaGrid> {
                         child: ColoredBox(color: placeholder),
                       );
                     }
-                    return GestureDetector(
-                      onTap: () => widget.onTap?.call(index, item),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            thumb(
-                              context,
-                              widget.session.thumbnailUrl(item),
-                              isVideo: item.isVideo,
-                            ),
-                            if (item.isVideo)
-                              Positioned(
-                                left: 6,
-                                bottom: 6,
-                                child: Container(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    4,
-                                    3,
-                                    8,
-                                    3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black54,
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
-                                  child: const Icon(
-                                    Icons.play_arrow_rounded,
-                                    size: 14,
-                                    color: Colors.white,
+                    return Semantics(
+                      button: true,
+                      label: item.isVideo
+                          ? 'Video ${item.name}'
+                          : 'Photo ${item.name}',
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        onTap: () => widget.onTap?.call(index, item),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              thumb(
+                                context,
+                                widget.session.thumbnailUrl(item),
+                                isVideo: item.isVideo,
+                              ),
+                              if (item.isVideo)
+                                Positioned(
+                                  left: 6,
+                                  bottom: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      4,
+                                      3,
+                                      8,
+                                      3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black54,
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: const Icon(
+                                      Icons.play_arrow_rounded,
+                                      size: 14,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     );

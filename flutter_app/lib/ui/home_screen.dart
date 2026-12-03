@@ -244,8 +244,7 @@ class _Section extends StatelessWidget {
                     horizontal: 8,
                     vertical: 4,
                   ),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(48, 48),
                 ),
                 child: const Text('See all'),
               ),
@@ -283,42 +282,47 @@ class _Strip extends StatelessWidget {
         itemBuilder: (context, i) {
           final entry = entries[i];
           final item = entry.item;
-          return GestureDetector(
-            onTap: () => onTap(entry.index),
-            child: SizedBox(
-              width: 132,
-              height: 132,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (session != null)
-                      thumbBuilder(
-                        context,
-                        session!.thumbnailUrl(item),
-                        isVideo: item.isVideo,
-                      )
-                    else
-                      const ColoredBox(color: AppColors.surface2),
-                    if (item.isVideo)
-                      Positioned(
-                        left: 8,
-                        bottom: 8,
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: const Icon(
-                            Icons.play_arrow,
-                            size: 14,
-                            color: Colors.white,
+          return Semantics(
+            button: true,
+            label: item.isVideo ? 'Video ${item.name}' : 'Photo ${item.name}',
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: () => onTap(entry.index),
+              child: SizedBox(
+                width: 132,
+                height: 132,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (session != null)
+                        thumbBuilder(
+                          context,
+                          session!.thumbnailUrl(item),
+                          isVideo: item.isVideo,
+                        )
+                      else
+                        const ColoredBox(color: AppColors.surface2),
+                      if (item.isVideo)
+                        Positioned(
+                          left: 8,
+                          bottom: 8,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.5),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow,
+                              size: 14,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -347,61 +351,66 @@ class _AlbumCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasCover = folder.coverMsgId > 0 && session != null;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 130,
-        height: 170,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 130,
-              height: 130,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: hasCover
-                    ? thumbBuilder(
-                        context,
-                        session!.coverUrl(folder),
-                        isVideo: false,
-                      )
-                    : const ColoredBox(
-                        color: AppColors.surface2,
-                        child: Center(
-                          child: Icon(
-                            Icons.photo_album_outlined,
-                            color: AppColors.muted,
-                            size: 32,
+    return Semantics(
+      button: true,
+      label: 'Album ${folder.name}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 130,
+          height: 170,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 130,
+                height: 130,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: hasCover
+                      ? thumbBuilder(
+                          context,
+                          session!.coverUrl(folder),
+                          isVideo: false,
+                        )
+                      : const ColoredBox(
+                          color: AppColors.surface2,
+                          child: Center(
+                            child: Icon(
+                              Icons.photo_album_outlined,
+                              color: AppColors.muted,
+                              size: 32,
+                            ),
                           ),
                         ),
-                      ),
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              albumTitle(folder),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                height: 1.2,
-                color: AppColors.text,
+              const SizedBox(height: 6),
+              Text(
+                albumTitle(folder),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                  color: AppColors.text,
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '${folder.itemCount} items',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                height: 1.2,
-                color: AppColors.muted,
+              const SizedBox(height: 2),
+              Text(
+                '${folder.itemCount} items',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1.2,
+                  color: AppColors.muted,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

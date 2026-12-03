@@ -64,7 +64,7 @@ class FileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      button: true,
+      button: onTap != null,
       label: '$title, $subtitle',
       excludeSemantics: true,
       child: Material(

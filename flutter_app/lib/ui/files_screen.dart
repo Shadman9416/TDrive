@@ -172,7 +172,7 @@ class _BreadcrumbBar extends ConsumerWidget {
     final notifier = ref.read(folderPathProvider.notifier);
 
     return SizedBox(
-      height: 44,
+      height: 48,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -222,7 +222,7 @@ class _CrumbButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Center(

@@ -10,7 +10,7 @@ import 'package:tdrive_flutter/models/images.dart';
 import 'package:tdrive_flutter/state/gallery_providers.dart';
 import 'package:tdrive_flutter/state/gallery_source.dart';
 import 'package:tdrive_flutter/state/thumbnail_fetcher.dart';
-import 'package:tdrive_flutter/ui/viewer_chrome.dart';
+import 'package:tdrive_flutter/ui/file_row.dart' show formatBytes;
 import 'package:tdrive_flutter/ui/viewer_screen.dart';
 
 GalleryTimeline tl(int total) => GalleryTimeline(
@@ -339,6 +339,30 @@ void main() {
     expect(find.byKey(const Key('photo_loading')), findsNothing);
     expect(find.byType(Image), findsOneWidget);
   });
+
+  testWidgets(
+    'a page that loads after the viewer opened replaces its spinner',
+    (t) async {
+      final gate = Completer<void>();
+      final s = src(3, gate: gate); // nothing loaded yet: peek() is null
+      addTearDown(s.dispose);
+      final a = BlockingAdapter((o, n) async => ok());
+      final f = mk(a);
+      addTearDown(f.dispose);
+
+      await t.pumpWidget(
+        host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+      );
+      await settle(t);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      gate.complete();
+      await settle(t);
+      await settle(t);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(Image), findsOneWidget);
+    },
+  );
 
   testWidgets('shows only a spinner, no image, while the original loads', (
     t,
