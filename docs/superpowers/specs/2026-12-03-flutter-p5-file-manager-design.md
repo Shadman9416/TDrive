@@ -1,6 +1,6 @@
 # Flutter P5: file manager (step 1, read-only) - design
 
-Status: DRAFT, awaiting Shadman's approval. Every "call" below is Cody's (Shadman delegated technical choices).
+Status: approved 2026-12-03; search removed at Shadman's request. Every "call" below is Cody's (Shadman delegated technical choices).
 
 ## Intent
 The original app has a drive file manager (folders, files, sort, search). The Flutter app has only the gallery.
@@ -10,7 +10,6 @@ Nothing in step 1 changes the drive, so a bug cannot lose or damage his files.
 ## Scope (step 1)
 - Browse: folders and files of the active drive, one folder at a time, with a breadcrumb path and back.
 - Sort: name, date, size, ascending/descending (remembered on the phone).
-- Search: by name across the whole drive (engine `Search`).
 - File details: name, size, upload date, encrypted flag.
 - Get a file: download to the phone and hand it to Android (open with / share / save). Progress and cancel.
 - Open photos and videos found in Files in the existing viewer (reuse, no new viewer).
@@ -30,15 +29,13 @@ Same dark glass theme (`theme.dart`). Restyle nothing else.
 New routes behind the existing token auth, same style as `gallery.go`:
 - `GET /v1/files/folder?parent=<id>` -> `{folders:[{id,name,parent_id}], files:[{msg_id,name,size,parent_id,upload_time,encrypted,plaintext_size}]}`
   from `read.Service.FolderContentsContext`. `parent` empty = root.
-- `GET /v1/files/search?q=&limit=` -> hits `{type,id,name,parent_id,size}` from `read.Service.Search`.
 - `GET /v1/files/storage` -> `{used_bytes}` (optional; Home may show it later).
 - File bytes: reuse the loopback range stream used for video (`media.go` Open/token). If `Open` rejects
   non-media files, add a `kind=file` open that streams any file. Read-only; no new write path.
 - Engine interface gets a small `FilesReader` (same pattern as `GalleryReader`); fakes in tests.
 
 ### Flutter (`flutter_app/lib`)
-- `models/files.dart`, `api/bridge_client.dart` (+3 calls), `state/files_providers.dart` (folder stack, sort,
-  search query), `ui/files_screen.dart`, `ui/file_row.dart`, `ui/file_details_sheet.dart`.
+- `models/files.dart`, `api/bridge_client.dart` (+3 calls), `state/files_providers.dart` (folder stack, sort), `ui/files_screen.dart`, `ui/file_row.dart`, `ui/file_details_sheet.dart`.
 - Folder navigation is a stack inside the Files tab (back button pops a folder before leaving the tab).
 - Lists are lazy (`ListView.builder`), folders first, then files. Empty and error states match the other screens.
 - Photo/video rows show a small cached thumbnail via the existing `thumbnailFetcher`; other types show a type icon.
@@ -63,5 +60,5 @@ New routes behind the existing token auth, same style as `gallery.go`:
 - Mobile: GitHub Actions run green on the exact commit before SHIP. Release with changelog `changelogs/8.md`.
 
 ## Plan shape (to be written after approval)
-1. Bridge routes + tests. 2. Dart models/client/providers + tests. 3. Files screen (browse, sort, breadcrumb). 4. Search.
-5. Details + download + open. 6. Tab wiring, polish, live check, changelog.
+1. Bridge routes + tests. 2. Dart models/client/providers + tests. 3. Files screen (browse, sort, breadcrumb).
+4. Generic download route. 5. Details + download + open. 6. Live check, docs, changelog.

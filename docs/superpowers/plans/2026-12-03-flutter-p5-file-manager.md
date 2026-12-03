@@ -10,7 +10,7 @@ Gates
 - Flutter: `export PATH=$PATH:/opt/flutter/bin FLUTTER_ALLOW_ROOT=true; cd flutter_app && dart format lib test && flutter analyze && flutter test`
 
 Findings that shape the plan
-- `read.Service.FolderContentsContext(ctx, channelID, parentID)` and `read.Service.Search(channelID, q, limit)` read the
+- `read.Service.FolderContentsContext(ctx, channelID, parentID)` reads the
   local SQLite projection: no Telegram calls. Wire shape mirrors `internal/app/app.go` `GetFolderContents`.
 - `/v1/media/open` rejects non-media files (`ErrUnsupportedMediaType`), so it cannot serve a generic download.
 - The original app downloads via `fileservice.StartResumableDownload` (progress by request id, cancellable).
@@ -18,23 +18,21 @@ Findings that shape the plan
 - Bridge pattern to copy: `gallery.go` (`GalleryReader` + `NewGalleryMux`), wired in `engine.go` through small
   `xxxProvider` interfaces; fakes in tests.
 
-## Task 1: Bridge browse + search routes (Go)
+## Task 1: Bridge browse routes (Go)
 Files: create `backend/mobilebridge/files.go`, `files_test.go`; edit `engine.go` (provider + `root.Handle("/v1/files/", ...)`).
-- `FilesReader` interface: `FolderContents(ctx, channelID, parentID) (read.FileSystem, error)`, `Search(channelID, q, limit)`, `StorageUsed(channelID)`.
-- Routes: `GET /v1/files/folder?parent=`, `GET /v1/files/search?q=&limit=` (limit default 50, max 200, empty q -> []),
-  `GET /v1/files/storage`. Use `withChannel`, same auth and error style as gallery (`writeAPIError`, no internal error text).
+- `FilesReader` interface: `FolderContents(ctx, channelID, parentID) (read.FileSystem, error)`, `StorageUsed(channelID)`.
+- Routes: `GET /v1/files/folder?parent=`, `GET /v1/files/storage`. Use `withChannel`, same auth and error style as gallery (`writeAPIError`, no internal error text).
 - JSON: folders `{id,name,parent_id}`; files `{msg_id,name,size,parent_id,upload_time,encrypted,plaintext_size,revision}`;
-  search `{type,id,name,parent_id,size}`. Non-nil empty arrays.
-- Tests: fake reader; root + nested folder, empty folder, search limit clamp, no active channel, error mapping, auth required.
+  Non-nil empty arrays.
+- Tests: fake reader; root + nested folder, empty folder, no active channel, error mapping, auth required.
 - Leave alone: gallery.go, media.go, images.go.
 
 ## Task 2: Dart models, client, providers (Flutter)
 Files: create `lib/models/files.dart`, `lib/state/files_providers.dart`, `test/files_client_test.dart`; edit `lib/api/bridge_client.dart`
 (`abstract class FilesApi`, BridgeClient implements it), `lib/state/gallery_providers.dart` only if the api provider type must widen.
-- Models: `DriveFolder`, `DriveFile` (+ `isPhoto/isVideo` by extension, `displayName`), `FolderContents`, `SearchHit`.
+- Models: `DriveFolder`, `DriveFile` (+ `isPhoto/isVideo` by extension, `displayName`), `FolderContents`.
 - Providers: `folderPathProvider` (stack of {id,name}), `folderContentsProvider(parentId)`, `fileSortProvider`
   (key name|date|size, ascending bool; persisted with shared_preferences if already a dependency, else in-memory and note it),
-  `fileSearchProvider(query)` (debounced 300 ms by the screen, not the provider).
 - Sorting is pure Dart (`sortFolderContents`) with tests: folders first, case-insensitive name, stable ties.
 - Tests: JSON parsing against fixtures in `test/fixtures/`, sort rules, error -> `BridgeException`.
 
@@ -48,13 +46,7 @@ Home | Photos | Albums | Files | Settings, lazy), `test/shell_home_test.dart` fo
   for that item when it is a gallery item, otherwise falls through to the details sheet (Task 5).
 - Tests: root list, enter folder, breadcrumb jump, back pops, sort change reorders, empty, error+Retry.
 
-## Task 4: Search (Flutter)
-Files: edit `lib/ui/files_screen.dart`; create `test/files_search_test.dart`.
-- Search icon in the header expands a field; 300 ms debounce; min 2 characters; results list reuses `FileRow`; tapping a folder
-  hit navigates into it, a file hit opens details. Clear/close returns to the folder view with the stack intact.
-- Tests: debounce (fake async), min length, result tap navigation, empty result state.
-
-## Task 5: Bridge generic download (Go) - spike first
+## Task 4: Bridge generic download (Go) - spike first
 Files: create `backend/mobilebridge/download.go`, `download_test.go`; edit `engine.go`.
 - Step A (read-only spike, 30 min cap, written to the task report): confirm how to reuse `fileservice.StartResumableDownload`
   with a destination under the app cache dir (no chooser) and how progress is reported (request id). Decide the route shape.
@@ -65,15 +57,15 @@ Files: create `backend/mobilebridge/download.go`, `download_test.go`; edit `engi
 - Tests: fake downloader: success, progress, cancel, busy, bad id, name sanitising, encrypted needs_password.
 - If Step A shows this is not feasible without large engine changes: STOP, report, do not improvise.
 
-## Task 6: Details sheet + download + open (Flutter)
+## Task 5: Details sheet + download + open (Flutter)
 Files: create `lib/ui/file_details_sheet.dart`, `lib/state/download_controller.dart`, tests; edit `pubspec.yaml` (one of `open_filex` or
 `share_plus`; pick `open_filex` for "Open with", add Android `FileProvider` only if the plugin needs it), `android/app/src/main/AndroidManifest.xml`.
 - Sheet: name, size, uploaded date, encrypted, Download button; > 100 MB asks to confirm. Progress bar, Cancel, then "Open" opens the
   file from the app cache with the Android chooser. Errors shown inline; `needs_password` shows "Encrypted - not supported yet".
 - Tests: fake FilesApi: progress updates, cancel, failure, needs_password, big-file confirm.
 
-## Task 7: Live check, docs, changelog
-- Run the desktop bridge binary on the VPS with recorded fixtures only; curl `folder`, `search`, `storage`; no real tokens in output.
+## Task 6: Live check, docs, changelog
+- Run the desktop bridge binary on the VPS with recorded fixtures only; curl `folder`, `storage`; no real tokens in output.
 - Update `flutter_app/README` (Files tab, read-only note) and write `flutter_app/changelogs/8.md`.
 - Full gates; `flutter analyze` clean; all tests pass.
 
