@@ -8,6 +8,7 @@ import '../models/cache.dart';
 import '../models/drives.dart';
 import '../models/gallery.dart';
 import '../models/images.dart';
+import '../models/media.dart';
 
 class BridgeException implements Exception {
   final String code;
@@ -53,7 +54,13 @@ abstract class DriveApi {
   Future<SetupStatus> setupStatus();
 }
 
-class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi {
+abstract class MediaApi {
+  Future<MediaStream> openMedia(int msgId);
+  Future<void> closeMedia(String token);
+}
+
+class BridgeClient
+    implements GalleryApi, AuthApi, DriveApi, CacheApi, MediaApi {
   final Dio _dio;
   final String _baseUrl;
   final String _token;
@@ -171,6 +178,19 @@ class BridgeClient implements GalleryApi, AuthApi, DriveApi, CacheApi {
 
   @override
   Future<void> createDrive() => _post('/v1/drives/personal/create', {});
+
+  @override
+  Future<MediaStream> openMedia(int msgId) async => MediaStream.fromJson(
+    await _getJson(
+      '/v1/media/open',
+      method: 'POST',
+      payload: {'msg_id': msgId},
+    ),
+  );
+
+  @override
+  Future<void> closeMedia(String token) =>
+      _post('/v1/media/close', {'token': token});
 
   Future<void> _post(String path, Map<String, dynamic> body) =>
       _getJson(path, method: 'POST', payload: body);

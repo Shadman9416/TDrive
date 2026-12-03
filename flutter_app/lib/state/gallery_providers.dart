@@ -8,6 +8,11 @@ import '../models/images.dart';
 import '../ui/network_thumb.dart';
 import 'thumbnail_fetcher.dart';
 
+/// Overridden with the BridgeClient in main, like the other API providers.
+final mediaApiProvider = Provider<MediaApi>(
+  (ref) => throw UnimplementedError('override in main'),
+);
+
 /// Thumbnail capability for the active drive. No auto retry: the grid asks
 /// for a fresh one (once) when an image fails.
 final imageSessionProvider = FutureProvider<ImageSession>(
