@@ -39,17 +39,22 @@ type imageProvider interface{ Images() ImageBackend }
 // cacheProvider is implemented by engines with a thumbnail cache.
 type cacheProvider interface{ Cache() CacheBackend }
 
+// mediaProvider is implemented by engines that can stream video.
+type mediaProvider interface{ Media() MediaBackend }
+
 type coreEngine struct {
 	*core.Engine
 	GalleryReader
 	lock    *processlock.Lock
 	tracker *LoginTracker
 	images  *coreImages
+	media   *coreMedia
 	thumbs  *thumbnail.Cache
 	setup   *SetupRunner
 }
 
 func (c *coreEngine) Images() ImageBackend { return c.images }
+func (c *coreEngine) Media() MediaBackend  { return c.media }
 func (c *coreEngine) Cache() CacheBackend  { return c.thumbs }
 
 func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
@@ -109,6 +114,7 @@ func (d coreDrives) SetActive(id int64) error {
 	}
 	// Old image capabilities belong to the previous drive.
 	d.images.Revoke()
+	d.e.CloseMediaSessions()
 	return nil
 }
 
@@ -119,6 +125,7 @@ func (c *coreEngine) Close() {
 		c.setup.Close()
 	}
 	c.images.shutdown()
+	c.Engine.CloseMediaSessions()
 	c.Engine.Close()
 	if c.lock != nil {
 		_ = c.lock.Release()
@@ -146,8 +153,9 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 		return nil, err
 	}
 	images := &coreImages{files: eng.FileService, active: eng.ActiveChannelID}
+	mediaBackend := &coreMedia{eng: eng, active: eng.ActiveChannelID}
 	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker,
-		images: images, thumbs: thumbs,
+		images: images, media: mediaBackend, thumbs: thumbs,
 		setup: NewSetupRunner(coreDrives{eng, images}, tracker.Scan)}, nil
 }
 
@@ -189,6 +197,9 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 	}
 	if ip, ok := eng.(imageProvider); ok {
 		root.Handle("/v1/gallery/images/", NewImageMux(ip.Images(), eng.ActiveChannelID))
+	}
+	if mp, ok := eng.(mediaProvider); ok {
+		root.Handle("/v1/media/", NewMediaMux(mp.Media(), eng.ActiveChannelID))
 	}
 	if cp, ok := eng.(cacheProvider); ok {
 		root.Handle("/v1/cache", NewCacheMux(cp.Cache()))
