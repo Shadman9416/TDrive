@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../state/files_providers.dart';
 import '../state/home_providers.dart';
 import 'albums_screen.dart';
 import 'files_screen.dart';
@@ -48,7 +49,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     return PopScope(
       canPop: index == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) ref.read(shellTabProvider.notifier).select(0);
+        if (didPop) return;
+        // The Files tab handles back itself while inside a sub-folder.
+        if (index == 3 && ref.read(folderPathProvider).isNotEmpty) return;
+        ref.read(shellTabProvider.notifier).select(0);
       },
       child: Scaffold(
         extendBody: true,

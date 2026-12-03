@@ -11,6 +11,7 @@ import (
 	"TDrive/backend/core"
 	"TDrive/backend/datadir"
 	"TDrive/backend/processlock"
+	fileservice "TDrive/backend/services/file"
 	"TDrive/backend/thumbnail"
 )
 
@@ -45,6 +46,9 @@ type mediaProvider interface{ Media() MediaBackend }
 // filesProvider is implemented by engines that expose the file manager.
 type filesProvider interface{ Files() FilesReader }
 
+// downloadProvider is implemented by engines that expose file downloads.
+type downloadProvider interface{ Downloads() *DownloadManager }
+
 // logoutProvider is implemented by engines that can sign the user out.
 type logoutProvider interface{ LogoutBackend }
 
@@ -55,14 +59,16 @@ type coreEngine struct {
 	tracker *LoginTracker
 	images  *coreImages
 	media   *coreMedia
-	thumbs  *thumbnail.Cache
-	setup   *SetupRunner
+	thumbs    *thumbnail.Cache
+	setup     *SetupRunner
+	downloads *DownloadManager
 }
 
-func (c *coreEngine) Images() ImageBackend { return c.images }
-func (c *coreEngine) Media() MediaBackend  { return c.media }
-func (c *coreEngine) Files() FilesReader   { return c.Engine.ReadService() }
-func (c *coreEngine) Cache() CacheBackend  { return c.thumbs }
+func (c *coreEngine) Images() ImageBackend       { return c.images }
+func (c *coreEngine) Media() MediaBackend        { return c.media }
+func (c *coreEngine) Files() FilesReader         { return c.Engine.ReadService() }
+func (c *coreEngine) Cache() CacheBackend        { return c.thumbs }
+func (c *coreEngine) Downloads() *DownloadManager { return c.downloads }
 
 func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
 func (c *coreEngine) Tracker() *LoginTracker { return c.tracker }
@@ -161,9 +167,22 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 	}
 	images := &coreImages{files: eng.FileService, active: eng.ActiveChannelID}
 	mediaBackend := &coreMedia{eng: eng, active: eng.ActiveChannelID}
+	downloads := NewDownloadManager(func() DownloadService {
+		svc := eng.FileService()
+		if svc == nil {
+			return nil
+		}
+		return svc
+	}, func() (string, error) {
+		c, err := datadir.CacheDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(c, "downloads"), nil
+	})
 	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker,
 		images: images, media: mediaBackend, thumbs: thumbs,
-		setup: NewSetupRunner(coreDrives{eng, images}, tracker.Scan)}, nil
+		setup: NewSetupRunner(coreDrives{eng, images}, tracker.Scan), downloads: downloads}, nil
 }
 
 var (
@@ -213,6 +232,11 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 	}
 	if fp, ok := eng.(filesProvider); ok {
 		root.Handle("/v1/files/", NewFilesMux(fp.Files(), eng.ActiveChannelID))
+	}
+	if dp, ok := eng.(downloadProvider); ok {
+		dm := NewDownloadMux(dp.Downloads(), eng.ActiveChannelID)
+		root.Handle("/v1/downloads", dm)
+		root.Handle("/v1/downloads/", dm)
 	}
 	if cp, ok := eng.(cacheProvider); ok {
 		root.Handle("/v1/cache", NewCacheMux(cp.Cache()))
