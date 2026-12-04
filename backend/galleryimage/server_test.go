@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -194,5 +195,18 @@ func TestErrorsRetryDeadlineAndRequestLimit(t *testing.T) {
 		if resp.StatusCode != want {
 			t.Errorf("method=%s status=%d", method, resp.StatusCode)
 		}
+	}
+}
+
+func TestWriteErrorIncludesDetectedFormat(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeError(rec, file.NewUnsupportedFormatError("heic"))
+	if rec.Code != 415 || rec.Body.String() != `{"error":"unsupported","format":"heic"}` {
+		t.Fatalf("code %d body %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	writeError(rec, file.ErrRenditionMissing)
+	if rec.Code != 404 || rec.Body.String() != `{"error":"missing_rendition"}` {
+		t.Fatalf("code %d body %s", rec.Code, rec.Body)
 	}
 }

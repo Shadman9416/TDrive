@@ -246,7 +246,7 @@ func checkedRendition(raw []byte, kind string, encrypted bool) (Rendition, error
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return Rendition{}, errPreviewNotSupported
+		return Rendition{}, unsupportedFormatError{format: sniffImageFormat(raw)}
 	}
 	maxEdge := 512
 	if kind == "preview" {
@@ -257,8 +257,11 @@ func checkedRendition(raw []byte, kind string, encrypted bool) (Rendition, error
 	}
 	// Animated originals can retain many decoded frames. Originals use the
 	// existing explicit export path for these formats; derivatives are static.
-	if (format != "jpeg" && format != "png" && format != "webp") || animatedRendition(raw, format) {
-		return Rendition{}, errPreviewNotSupported
+	if animatedRendition(raw, format) {
+		return Rendition{}, unsupportedFormatError{format: "animated " + format}
+	}
+	if format != "jpeg" && format != "png" && format != "webp" {
+		return Rendition{}, unsupportedFormatError{format: format}
 	}
 	return Rendition{Bytes: raw, MimeType: http.DetectContentType(raw), Width: cfg.Width, Height: cfg.Height, Encrypted: encrypted}, nil
 }
@@ -369,6 +372,53 @@ func (w *renditionWriter) Write(p []byte) (int, error) {
 
 // RenditionError exposes stable transport codes without leaking Telegram or
 // database details to the embedded browser.
+// unsupportedFormatError is errPreviewNotSupported plus the format that was
+// actually found, so clients can say "this .jpg is really a HEIC".
+type unsupportedFormatError struct{ format string }
+
+func (e unsupportedFormatError) Error() string {
+	return errPreviewNotSupported.Error() + ": " + e.format
+}
+func (e unsupportedFormatError) Unwrap() error { return errPreviewNotSupported }
+
+// RenditionFormat returns the detected image format behind an "unsupported"
+// rendition error, or "" when none was recorded.
+func RenditionFormat(err error) string {
+	var u unsupportedFormatError
+	if errors.As(err, &u) {
+		return u.format
+	}
+	return ""
+}
+
+// sniffImageFormat names an image by its leading bytes. It is only used to
+// explain a refusal; it never decides what is served.
+func sniffImageFormat(raw []byte) string {
+	switch {
+	case bytes.HasPrefix(raw, []byte{0xFF, 0xD8, 0xFF}):
+		return "jpeg"
+	case bytes.HasPrefix(raw, []byte("\x89PNG\r\n\x1a\n")):
+		return "png"
+	case bytes.HasPrefix(raw, []byte("GIF8")):
+		return "gif"
+	case bytes.HasPrefix(raw, []byte("BM")):
+		return "bmp"
+	case len(raw) >= 12 && bytes.Equal(raw[:4], []byte("RIFF")) && bytes.Equal(raw[8:12], []byte("WEBP")):
+		return "webp"
+	case bytes.HasPrefix(raw, []byte("II*\x00")) || bytes.HasPrefix(raw, []byte("MM\x00*")):
+		return "tiff"
+	case len(raw) >= 12 && bytes.Equal(raw[4:8], []byte("ftyp")):
+		switch string(raw[8:12]) {
+		case "avif", "avis":
+			return "avif"
+		case "heic", "heix", "hevc", "hevx", "mif1", "msf1", "heim", "heis":
+			return "heic"
+		}
+		return "iso-media"
+	}
+	return "unknown"
+}
+
 func RenditionError(err error) (string, int) {
 	switch {
 	case errors.Is(err, ErrRenditionMissing), errors.Is(err, errPreviewNotFound):
@@ -436,4 +486,10 @@ func animatedRendition(raw []byte, format string) bool {
 		offset = int(next)
 	}
 	return false
+}
+
+// NewUnsupportedFormatError builds the "unsupported" rendition error for a
+// detected format; used by transport tests to exercise the JSON body.
+func NewUnsupportedFormatError(format string) error {
+	return unsupportedFormatError{format: format}
 }

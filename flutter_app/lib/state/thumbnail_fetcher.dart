@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:collection';
 
 import 'package:dio/dio.dart';
@@ -6,7 +7,10 @@ import 'package:flutter/foundation.dart';
 
 class ThumbnailException implements Exception {
   final int? status;
-  const ThumbnailException(this.status);
+
+  /// For a 415: the format the engine actually found (e.g. `heic`), if known.
+  final String? format;
+  const ThumbnailException(this.status, {this.format});
   @override
   String toString() => 'ThumbnailException($status)';
 }
@@ -179,7 +183,10 @@ class ThumbnailFetcher extends ChangeNotifier {
           continue;
         }
         if (status == 410) onSessionExpired?.call();
-        throw ThumbnailException(status);
+        throw ThumbnailException(
+          status,
+          format: status == 415 ? _formatFrom(res.data) : null,
+        );
       } finally {
         _release();
       }
@@ -283,4 +290,14 @@ class ThumbnailFetcher extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// Reads `{"format": "..."}` from an engine 415 body; null when absent.
+String? _formatFrom(List<int>? body) {
+  if (body == null || body.isEmpty) return null;
+  try {
+    final j = jsonDecode(utf8.decode(body));
+    if (j is Map && j['format'] is String) return j['format'] as String;
+  } catch (_) {}
+  return null;
 }

@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tdrive_flutter/api/bridge_client.dart';
+import 'package:tdrive_flutter/models/downloads.dart';
 import 'package:tdrive_flutter/models/gallery.dart';
 import 'package:tdrive_flutter/models/images.dart';
+import 'package:tdrive_flutter/state/download_controller.dart';
 import 'package:tdrive_flutter/state/gallery_providers.dart';
 import 'package:tdrive_flutter/state/gallery_source.dart';
 import 'package:tdrive_flutter/state/thumbnail_fetcher.dart';
@@ -197,10 +202,15 @@ ThumbnailFetcher mk(BlockingAdapter a) {
   return ThumbnailFetcher(dio, waitScale: 0.01);
 }
 
-Widget host(Widget child, ThumbnailFetcher f) => ProviderScope(
-  overrides: [thumbnailFetcherProvider.overrideWithValue(f)],
-  child: MaterialApp(home: Scaffold(body: child)),
-);
+Widget host(Widget child, ThumbnailFetcher f, {DownloadsApi? downloads}) =>
+    ProviderScope(
+      overrides: [
+        thumbnailFetcherProvider.overrideWithValue(f),
+        if (downloads != null)
+          downloadsApiProvider.overrideWithValue(downloads),
+      ],
+      child: MaterialApp(home: Scaffold(body: child)),
+    );
 
 /// Drives the fake clock so dio's timers and microtasks flush, then pumps.
 Future<void> settle(WidgetTester t) async {
@@ -465,6 +475,147 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  group('415 fallback (download and decode on the phone)', () {
+    // 1x1 transparent PNG.
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    );
+
+    BlockingAdapter refusing() => BlockingAdapter((o, n) async {
+      if (o.uri.path.contains('/original')) {
+        return ResponseBody.fromString(
+          '{"error":"unsupported","format":"heic"}',
+          415,
+        );
+      }
+      return status(404);
+    });
+
+    Future<void> settleReal(WidgetTester t) async {
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 600));
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        );
+      }
+      await t.pump();
+    }
+
+    testWidgets('a decodable download is shown instead of the error', (
+      t,
+    ) async {
+      final dir = Directory.systemTemp.createTempSync('fallback');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/a.png')..writeAsBytesSync(png);
+      final dl = _FakeDl(
+        DownloadStatus(state: DownloadState.done, path: file.path),
+      );
+      final s = await loaded(3);
+      addTearDown(s.dispose);
+      final f = mk(refusing());
+      addTearDown(f.dispose);
+
+      await t.pumpWidget(
+        host(
+          ViewerScreen(source: s, session: session, initialIndex: 0),
+          f,
+          downloads: dl,
+        ),
+      );
+      await settleReal(t);
+
+      expect(dl.started, [1000]);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.textContaining("Can't preview"), findsNothing);
+      expect(find.textContaining('Could not load'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('bytes the phone cannot decode keep the explanation', (
+      t,
+    ) async {
+      final dir = Directory.systemTemp.createTempSync('fallback');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/a.jpg')..writeAsBytesSync([1, 2, 3, 4]);
+      final dl = _FakeDl(
+        DownloadStatus(state: DownloadState.done, path: file.path),
+      );
+      final s = await loaded(3);
+      addTearDown(s.dispose);
+      final f = mk(refusing());
+      addTearDown(f.dispose);
+
+      await t.pumpWidget(
+        host(
+          ViewerScreen(source: s, session: session, initialIndex: 0),
+          f,
+          downloads: dl,
+        ),
+      );
+      await settleReal(t);
+
+      expect(find.text("Can't preview this photo"), findsOneWidget);
+      expect(find.text('original: 415 (heic), preview: 404'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a failed or busy download shows the explanation', (t) async {
+      final dl = _FakeDl(null)..startError = Exception('busy');
+      final s = await loaded(3);
+      addTearDown(s.dispose);
+      final f = mk(refusing());
+      addTearDown(f.dispose);
+
+      await t.pumpWidget(
+        host(
+          ViewerScreen(source: s, session: session, initialIndex: 0),
+          f,
+          downloads: dl,
+        ),
+      );
+      await settleReal(t);
+
+      expect(find.text("Can't preview this photo"), findsOneWidget);
+      expect(find.byKey(const Key('photo_fallback_loading')), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a file over 30 MB is never downloaded just to view', (
+      t,
+    ) async {
+      final dl = _FakeDl(null);
+      final big = GalleryItem(
+        name: 'big.heic',
+        size: 31 * 1024 * 1024,
+        msgId: 5,
+        parentId: '',
+        uploadTime: 0,
+        uploaderId: 0,
+        contentMsgId: 0,
+        contentHash: '',
+        revision: 1,
+      );
+      final s = GallerySource.fromItems([big]);
+      addTearDown(s.dispose);
+      final f = mk(refusing());
+      addTearDown(f.dispose);
+
+      await t.pumpWidget(
+        host(
+          ViewerScreen(source: s, session: session, initialIndex: 0),
+          f,
+          downloads: dl,
+        ),
+      );
+      await settleReal(t);
+
+      expect(dl.started, isEmpty);
+      expect(find.text("Can't preview this photo"), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+
   testWidgets('everything failing shows the error with Retry', (t) async {
     final s = await loaded(3);
     addTearDown(s.dispose);
@@ -484,4 +635,26 @@ void main() {
     ); // the cause is shown, not hidden
     expect(find.text('Retry'), findsOneWidget);
   });
+}
+
+class _FakeDl implements DownloadsApi {
+  final DownloadStatus? result;
+  Object? startError;
+  final started = <int>[];
+  final cancelled = <String>[];
+  _FakeDl(this.result);
+
+  @override
+  Future<String> startDownload(int msgId) async {
+    started.add(msgId);
+    if (startError != null) throw startError!;
+    return 'dl-1';
+  }
+
+  @override
+  Future<DownloadStatus> downloadStatus(String id) async =>
+      result ?? const DownloadStatus(state: DownloadState.failed);
+
+  @override
+  Future<void> cancelDownload(String id) async => cancelled.add(id);
 }

@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/gallery.dart';
+import '../api/bridge_client.dart' show DownloadsApi;
+import '../models/downloads.dart';
 import '../models/images.dart';
+import '../state/download_controller.dart';
 import '../state/gallery_providers.dart';
 import '../state/gallery_source.dart';
 import '../state/thumbnail_fetcher.dart';
@@ -218,6 +223,12 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
   bool _is410 = false;
   bool _is415 = false;
   String? _errorDetail;
+  bool _fallbackLoading = false;
+  DownloadsApi? _downloadsApi;
+  String? _downloadId;
+
+  /// Largest file the on-phone fallback will download just to look at it.
+  static const _maxFallbackBytes = 30 * 1024 * 1024;
 
   @override
   void initState() {
@@ -270,7 +281,8 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
       return;
     } on ThumbnailException catch (e) {
       originalError = e;
-      originalDetail = '${e.status ?? 'none'}';
+      originalDetail =
+          '${e.status ?? 'none'}${e.format == null ? '' : ' (${e.format})'}';
     } catch (e) {
       if (!mounted || token.isCancelled) return;
       originalDetail = e.runtimeType.toString();
@@ -278,6 +290,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
     if (!mounted || token.isCancelled) return;
 
     var previewDetail = 'not tried';
+    final needsFallback = originalError?.status == 415;
     if (originalError?.status != 410) {
       try {
         final bytes = await fetcher.fetch(
@@ -296,6 +309,23 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
             : e.runtimeType.toString();
       }
     }
+    if (needsFallback) {
+      // The engine will not serve this file (gif, bmp, heic, mis-named...).
+      // Download it and let the phone's own decoder try.
+      setState(() => _fallbackLoading = true);
+      final bytes = await _fetchViaDownload(token);
+      if (!mounted || token.isCancelled) return;
+      if (bytes != null) {
+        setState(() {
+          _fallbackLoading = false;
+          _photoBytes = bytes;
+          _fullRes = true;
+        });
+        widget.onFullLoaded?.call();
+        return;
+      }
+      setState(() => _fallbackLoading = false);
+    }
     setState(() {
       _failed = true;
       _is410 = originalError?.status == 410;
@@ -304,8 +334,52 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
     });
   }
 
+  /// Downloads the file through the bridge and returns its bytes only if the
+  /// phone can decode them; null otherwise (too big, busy, undecodable).
+  Future<Uint8List?> _fetchViaDownload(CancelToken token) async {
+    if (widget.item.size > _maxFallbackBytes) return null;
+    DownloadsApi? api;
+    String? id;
+    var finished = false;
+    try {
+      final dl = ref.read(downloadsApiProvider);
+      api = dl;
+      _downloadsApi = dl;
+      id = await dl.startDownload(widget.item.msgId);
+      _downloadId = id;
+      while (mounted && !token.isCancelled) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (!mounted || token.isCancelled) break;
+        final st = await dl.downloadStatus(id);
+        if (st.state == DownloadState.done && st.path != null) {
+          finished = true;
+          final bytes = await File(st.path!).readAsBytes();
+          final codec = await ui.instantiateImageCodec(bytes);
+          codec.dispose();
+          return bytes;
+        }
+        if (st.state != DownloadState.running) {
+          finished = true;
+          break;
+        }
+      }
+    } catch (_) {
+      finished = id == null;
+    } finally {
+      if (id != null && !finished) {
+        unawaited(api?.cancelDownload(id).catchError((_) {}));
+      }
+      if (_downloadId == id) _downloadId = null;
+    }
+    return null;
+  }
+
   @override
   void dispose() {
+    final pending = _downloadId;
+    if (pending != null) {
+      unawaited(_downloadsApi?.cancelDownload(pending).catchError((_) {}));
+    }
     _cancelToken?.cancel('page disposed');
     _transformationController.dispose();
     super.dispose();
@@ -379,6 +453,23 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
                   gaplessPlayback: true,
                   cacheWidth: _fullRes ? 4096 : null,
                 ),
+              )
+            : _fallbackLoading
+            ? const Column(
+                key: Key('photo_fallback_loading'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'Opening a full copy…',
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                ],
               )
             : const SizedBox(
                 key: Key('photo_loading'),

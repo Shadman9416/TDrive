@@ -1,12 +1,19 @@
 /// The single source of truth for which file names count as photos or videos.
 ///
-/// [photoExtensions] are the formats the engine serves as an ORIGINAL
-/// (`file.Service.Rendition`, kind "original": decoded format must be jpeg,
-/// png or webp, non-animated). GIF and BMP thumbnail fine but their originals
-/// come back 415, and HEIC/HEIF cannot be rendered at all, so those open the
-/// details sheet (download / open with) instead of a viewer that could only
-/// fail.
-const photoExtensions = {'jpg', 'jpeg', 'png', 'webp'};
+/// Photo types the viewer opens. The engine serves only jpeg/png/webp (not
+/// animated) as an ORIGINAL (`file.Service.Rendition`); for the rest (gif, bmp,
+/// heic, heif, or a mis-named file) it answers 415 and the viewer falls back
+/// to downloading the file and decoding it on the phone.
+const photoExtensions = {
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'webp',
+  'bmp',
+  'heic',
+  'heif',
+};
 
 /// Video containers the viewer streams.
 const videoExtensions = {'mp4', 'mov', 'mkv', 'webm', 'm4v', '3gp', 'avi'};

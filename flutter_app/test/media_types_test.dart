@@ -22,7 +22,7 @@ void main() {
     }
     expect(_g('a.jpg').isVideo, isFalse);
     expect(isPhotoName('x.JPG'), isTrue);
-    expect(isPhotoName('x.heic'), isFalse);
+    expect(isPhotoName('x.heic'), isTrue);
     expect(isPhotoName('noext'), isFalse);
     expect(photoExtensions.intersection(videoExtensions), isEmpty);
   });
