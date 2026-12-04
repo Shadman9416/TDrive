@@ -17,6 +17,7 @@ import '../state/gallery_source.dart';
 import '../state/thumbnail_fetcher.dart';
 import 'file_row.dart' show formatBytes;
 import 'video_slide.dart';
+import 'photo_error_text.dart';
 import 'viewer_chrome.dart';
 
 class VideoPagePlaceholder extends StatelessWidget {
@@ -223,6 +224,8 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
   bool _is410 = false;
   bool _is415 = false;
   String? _errorDetail;
+  String? _explanation;
+  FallbackOutcome _fallbackOutcome = FallbackOutcome.notTried;
   bool _fallbackLoading = false;
   DownloadsApi? _downloadsApi;
   String? _downloadId;
@@ -290,6 +293,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
     if (!mounted || token.isCancelled) return;
 
     var previewDetail = 'not tried';
+    int? previewStatus;
     final needsFallback = originalError?.status == 415;
     if (originalError?.status != 410) {
       try {
@@ -304,6 +308,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
         return;
       } catch (e) {
         if (!mounted || token.isCancelled) return;
+        previewStatus = e is ThumbnailException ? e.status : null;
         previewDetail = e is ThumbnailException
             ? '${e.status ?? 'none'}'
             : e.runtimeType.toString();
@@ -331,13 +336,24 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
       _is410 = originalError?.status == 410;
       _is415 = originalError?.status == 415;
       _errorDetail = 'original: $originalDetail, preview: $previewDetail';
+      _explanation = explainPhotoFailure(
+        fileName: widget.item.name,
+        originalStatus: originalError?.status,
+        format: originalError?.format,
+        previewStatus: previewStatus,
+        fallback: _fallbackOutcome,
+      );
     });
   }
 
   /// Downloads the file through the bridge and returns its bytes only if the
   /// phone can decode them; null otherwise (too big, busy, undecodable).
   Future<Uint8List?> _fetchViaDownload(CancelToken token) async {
-    if (widget.item.size > _maxFallbackBytes) return null;
+    _fallbackOutcome = FallbackOutcome.downloadFailed;
+    if (widget.item.size > _maxFallbackBytes) {
+      _fallbackOutcome = FallbackOutcome.tooBig;
+      return null;
+    }
     DownloadsApi? api;
     String? id;
     var finished = false;
@@ -354,8 +370,13 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
         if (st.state == DownloadState.done && st.path != null) {
           finished = true;
           final bytes = await File(st.path!).readAsBytes();
-          final codec = await ui.instantiateImageCodec(bytes);
-          codec.dispose();
+          try {
+            final codec = await ui.instantiateImageCodec(bytes);
+            codec.dispose();
+          } catch (_) {
+            _fallbackOutcome = FallbackOutcome.cannotDecode;
+            return null;
+          }
           return bytes;
         }
         if (st.state != DownloadState.running) {
@@ -402,17 +423,20 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
                   : 'Could not load photo',
               style: const TextStyle(color: Colors.white),
             ),
-            if (_is415) ...[
-              const SizedBox(height: 6),
-              const Text(
-                'Tap the info button to download it or open it in another app.',
-                key: Key('photo_unsupported_hint'),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70, fontSize: 13),
+            if (!_is410 && _explanation != null) ...[
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  _explanation!,
+                  key: const Key('photo_error_explain'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                ),
               ),
             ],
             if (!_is410 && _errorDetail != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 12),
               Text(
                 _errorDetail!,
                 key: const Key('photo_error_detail'),

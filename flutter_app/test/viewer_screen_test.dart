@@ -469,7 +469,7 @@ void main() {
     await settle(t);
 
     expect(find.text("Can't preview this photo"), findsOneWidget);
-    expect(find.byKey(const Key('photo_unsupported_hint')), findsOneWidget);
+    expect(find.byKey(const Key('photo_error_explain')), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
     expect(find.text('Could not load photo'), findsNothing);
     await t.pumpWidget(const SizedBox());
@@ -555,6 +555,8 @@ void main() {
       await settleReal(t);
 
       expect(find.text("Can't preview this photo"), findsOneWidget);
+      expect(find.textContaining('really a HEIC image'), findsOneWidget);
+      expect(find.textContaining("your phone can't open"), findsOneWidget);
       expect(find.text('original: 415 (heic), preview: 404'), findsOneWidget);
       expect(find.text('Retry'), findsNothing);
       await t.pumpWidget(const SizedBox());
