@@ -216,6 +216,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
   bool _fullRes = false;
   bool _failed = false;
   bool _is410 = false;
+  bool _is415 = false;
   String? _errorDetail;
 
   @override
@@ -298,6 +299,7 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
     setState(() {
       _failed = true;
       _is410 = originalError?.status == 410;
+      _is415 = originalError?.status == 415;
       _errorDetail = 'original: $originalDetail, preview: $previewDetail';
     });
   }
@@ -319,9 +321,22 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _is410 ? 'Photo changed' : 'Could not load photo',
+              _is410
+                  ? 'Photo changed'
+                  : _is415
+                  ? "Can't preview this photo"
+                  : 'Could not load photo',
               style: const TextStyle(color: Colors.white),
             ),
+            if (_is415) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'Tap the info button to download it or open it in another app.',
+                key: Key('photo_unsupported_hint'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
             if (!_is410 && _errorDetail != null) ...[
               const SizedBox(height: 6),
               Text(
@@ -330,17 +345,19 @@ class _PhotoPageState extends ConsumerState<_PhotoPage> {
                 style: const TextStyle(color: Colors.white54, fontSize: 12),
               ),
             ],
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  _failed = false;
-                  _is410 = false;
-                });
-                _loadPreview();
-              },
-              child: const Text('Retry'),
-            ),
+            if (!_is415) ...[
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  setState(() {
+                    _failed = false;
+                    _is410 = false;
+                  });
+                  _loadPreview();
+                },
+                child: const Text('Retry'),
+              ),
+            ],
           ],
         ),
       );

@@ -1,11 +1,12 @@
 /// The single source of truth for which file names count as photos or videos.
 ///
-/// [photoExtensions] mirrors the engine's `thumbnail.IsImage` list
-/// (backend/thumbnail/generate.go): only these can be decoded and served by
-/// the image routes. HEIC/HEIF are deliberately absent: the engine cannot
-/// render them, so they open in the details sheet (download / open with)
-/// instead of a viewer that could only fail.
-const photoExtensions = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'};
+/// [photoExtensions] are the formats the engine serves as an ORIGINAL
+/// (`file.Service.Rendition`, kind "original": decoded format must be jpeg,
+/// png or webp, non-animated). GIF and BMP thumbnail fine but their originals
+/// come back 415, and HEIC/HEIF cannot be rendered at all, so those open the
+/// details sheet (download / open with) instead of a viewer that could only
+/// fail.
+const photoExtensions = {'jpg', 'jpeg', 'png', 'webp'};
 
 /// Video containers the viewer streams.
 const videoExtensions = {'mp4', 'mov', 'mkv', 'webm', 'm4v', '3gp', 'avi'};

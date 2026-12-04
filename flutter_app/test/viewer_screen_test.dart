@@ -444,6 +444,27 @@ void main() {
     },
   );
 
+  testWidgets('an unsupported format (415) explains itself, no Retry', (
+    t,
+  ) async {
+    final s = await loaded(3);
+    addTearDown(s.dispose);
+    final f = mk(BlockingAdapter((o, n) async => status(415)));
+    addTearDown(f.dispose);
+
+    await t.pumpWidget(
+      host(ViewerScreen(source: s, session: session, initialIndex: 0), f),
+    );
+    await settle(t);
+    await settle(t);
+
+    expect(find.text("Can't preview this photo"), findsOneWidget);
+    expect(find.byKey(const Key('photo_unsupported_hint')), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.text('Could not load photo'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('everything failing shows the error with Retry', (t) async {
     final s = await loaded(3);
     addTearDown(s.dispose);
