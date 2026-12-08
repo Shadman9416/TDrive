@@ -257,7 +257,7 @@ func (m *UploadManager) runFiles(ctx context.Context, s UploadService, job *uplo
 		job.errMsg = humanUploadError(err)
 	case len(failures) > 0 && len(uploaded) == 0:
 		job.state = "failed"
-		job.errMsg = failures[0].Error
+		job.errMsg = failures[0].Message
 		if job.errMsg == "" {
 			job.errMsg = "upload failed"
 		}
