@@ -11,6 +11,7 @@ import (
 	"TDrive/backend/core"
 	"TDrive/backend/datadir"
 	"TDrive/backend/processlock"
+	fileservice "TDrive/backend/services/file"
 	"TDrive/backend/thumbnail"
 )
 
@@ -48,6 +49,9 @@ type filesProvider interface{ Files() FilesReader }
 // downloadProvider is implemented by engines that expose file downloads.
 type downloadProvider interface{ Downloads() *DownloadManager }
 
+// trashProvider is implemented by engines that expose Trash and delete actions.
+type trashProvider interface{ Trash() TrashBackend }
+
 // logoutProvider is implemented by engines that can sign the user out.
 type logoutProvider interface{ LogoutBackend }
 
@@ -68,6 +72,49 @@ func (c *coreEngine) Media() MediaBackend         { return c.media }
 func (c *coreEngine) Files() FilesReader          { return c.Engine.ReadService() }
 func (c *coreEngine) Cache() CacheBackend         { return c.thumbs }
 func (c *coreEngine) Downloads() *DownloadManager { return c.downloads }
+func (c *coreEngine) Trash() TrashBackend         { return coreTrash{e: c.Engine} }
+
+type coreTrash struct{ e *core.Engine }
+
+func (t coreTrash) DeleteFile(ctx context.Context, channelID int64, msgID int64) error {
+	svc := t.e.FileService()
+	if svc == nil {
+		return errors.New("file service unavailable")
+	}
+	return svc.Delete(ctx, channelID, int(msgID))
+}
+
+func (t coreTrash) DeleteFolder(ctx context.Context, channelID int64, folderID string) error {
+	svc := t.e.FolderService()
+	if svc == nil {
+		return errors.New("folder service unavailable")
+	}
+	return svc.Delete(ctx, channelID, folderID)
+}
+
+func (t coreTrash) ListTrash(channelID int64) ([]fileservice.TrashListing, error) {
+	svc := t.e.FileService()
+	if svc == nil {
+		return nil, errors.New("file service unavailable")
+	}
+	return svc.ListTrash(channelID)
+}
+
+func (t coreTrash) RestoreObject(ctx context.Context, channelID int64, objectID string) error {
+	svc := t.e.FileService()
+	if svc == nil {
+		return errors.New("file service unavailable")
+	}
+	return svc.RestoreObject(ctx, channelID, objectID)
+}
+
+func (t coreTrash) PurgeObject(ctx context.Context, channelID int64, objectID string) error {
+	svc := t.e.FileService()
+	if svc == nil {
+		return errors.New("file service unavailable")
+	}
+	return svc.PurgeObject(ctx, channelID, objectID)
+}
 
 func (c *coreEngine) Auth() AuthBackend      { return c.Engine.AuthService() }
 func (c *coreEngine) Tracker() *LoginTracker { return c.tracker }
@@ -231,6 +278,11 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 	}
 	if fp, ok := eng.(filesProvider); ok {
 		root.Handle("/v1/files/", NewFilesMux(fp.Files(), eng.ActiveChannelID))
+	}
+	if tp, ok := eng.(trashProvider); ok {
+		tm := NewTrashMux(tp.Trash(), eng.ActiveChannelID)
+		root.Handle("/v1/trash", tm)
+		root.Handle("/v1/trash/", tm)
 	}
 	if dp, ok := eng.(downloadProvider); ok {
 		dm := NewDownloadMux(dp.Downloads(), eng.ActiveChannelID)
