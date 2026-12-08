@@ -52,6 +52,9 @@ type downloadProvider interface{ Downloads() *DownloadManager }
 // trashProvider is implemented by engines that expose Trash and delete actions.
 type trashProvider interface{ Trash() TrashBackend }
 
+// uploadProvider is implemented by engines that expose file and folder uploads.
+type uploadProvider interface{ Uploads() *UploadManager }
+
 // logoutProvider is implemented by engines that can sign the user out.
 type logoutProvider interface{ LogoutBackend }
 
@@ -65,6 +68,7 @@ type coreEngine struct {
 	thumbs    *thumbnail.Cache
 	setup     *SetupRunner
 	downloads *DownloadManager
+	uploads   *UploadManager
 }
 
 func (c *coreEngine) Images() ImageBackend        { return c.images }
@@ -72,6 +76,7 @@ func (c *coreEngine) Media() MediaBackend         { return c.media }
 func (c *coreEngine) Files() FilesReader          { return c.Engine.ReadService() }
 func (c *coreEngine) Cache() CacheBackend         { return c.thumbs }
 func (c *coreEngine) Downloads() *DownloadManager { return c.downloads }
+func (c *coreEngine) Uploads() *UploadManager     { return c.uploads }
 func (c *coreEngine) Trash() TrashBackend         { return coreTrash{e: c.Engine} }
 
 type coreTrash struct{ e *core.Engine }
@@ -226,9 +231,16 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 		}
 		return filepath.Join(c, "downloads"), nil
 	})
+	uploads := NewUploadManager(func() UploadService {
+		svc := eng.FileService()
+		if svc == nil {
+			return nil
+		}
+		return svc
+	})
 	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker,
 		images: images, media: mediaBackend, thumbs: thumbs,
-		setup: NewSetupRunner(coreDrives{eng, images}, tracker.Scan), downloads: downloads}, nil
+		setup: NewSetupRunner(coreDrives{eng, images}, tracker.Scan), downloads: downloads, uploads: uploads}, nil
 }
 
 var (
@@ -288,6 +300,11 @@ func StartEngine(dataDir, cacheDir string, f EngineFactory) (*Bridge, Info, erro
 		dm := NewDownloadMux(dp.Downloads(), eng.ActiveChannelID)
 		root.Handle("/v1/downloads", dm)
 		root.Handle("/v1/downloads/", dm)
+	}
+	if up, ok := eng.(uploadProvider); ok {
+		um := NewUploadMux(up.Uploads(), eng.ActiveChannelID)
+		root.Handle("/v1/uploads", um)
+		root.Handle("/v1/uploads/", um)
 	}
 	if sp, ok := eng.(syncProvider); ok {
 		sm := NewSyncMux(sp, eng.ActiveChannelID)
