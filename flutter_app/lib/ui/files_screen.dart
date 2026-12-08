@@ -9,10 +9,12 @@ import '../state/gallery_providers.dart';
 import '../state/sync_controller.dart';
 import '../state/gallery_source.dart';
 import '../state/trash_providers.dart';
+import '../state/upload_controller.dart';
 import 'file_details_sheet.dart';
 import 'file_row.dart';
 import 'theme.dart';
 import 'trash_screen.dart';
+import 'upload_sheets.dart';
 import 'viewer_screen.dart';
 
 /// Opens [file] in the full-screen media viewer when it is a photo or video,
@@ -171,15 +173,91 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
     }
   }
 
+  Future<void> _onUploadPressed({
+    required String parentId,
+    required String destName,
+    required List<DriveFolder> existingFolders,
+  }) async {
+    final upload = ref.read(uploadControllerProvider);
+    if (upload.isRunning) {
+      await showUploadSummarySheet(
+        context,
+        upload: upload,
+        onCancel: () => ref.read(uploadControllerProvider.notifier).cancel(),
+      );
+      return;
+    }
+
+    final choice = await showUploadMenuSheet(
+      context,
+      destinationName: destName,
+    );
+    if (choice == null || !mounted) return;
+
+    final platform = ref.read(mobileUploadPlatformProvider);
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (choice == UploadChoice.files) {
+      final paths = await platform.pickFiles();
+      if (paths.isEmpty || !mounted) return;
+      await ref
+          .read(uploadControllerProvider.notifier)
+          .startFiles(paths, parentId: parentId, destName: destName);
+      return;
+    }
+
+    final folderPath = await platform.pickFolder();
+    if (folderPath == null || folderPath.isEmpty || !mounted) return;
+
+    try {
+      final plan = await ref
+          .read(uploadsApiProvider)
+          .planFolderUpload(folderPath);
+      if (!mounted) return;
+      final collides = existingFolders.any(
+        (f) => f.name.toLowerCase() == plan.name.toLowerCase(),
+      );
+      final decision = await showFolderScanSheet(
+        context,
+        plan: plan,
+        destinationName: destName,
+        folderAlreadyExists: collides,
+      );
+      if (decision == null || !mounted) return;
+      await ref
+          .read(uploadControllerProvider.notifier)
+          .startFolder(
+            folderPath,
+            folderName: plan.name,
+            parentId: parentId,
+            destName: destName,
+            conflict: decision.conflictPolicy,
+            totalFiles: plan.files,
+            skipped: plan.skippedCount,
+          );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is BridgeException ? e.message : 'Could not scan folder',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final path = ref.watch(folderPathProvider);
     final parentId = currentParentId(path);
+    final destName = path.isEmpty ? 'All files' : path.last.name;
     final contents = ref.watch(sortedFolderContentsProvider(parentId));
     final sessionAsync = ref.watch(imageSessionProvider);
     final thumbBuilder = ref.watch(thumbnailBuilderProvider);
     final mode = ref.watch(filesViewModeProvider);
     final trashCount = ref.watch(trashItemsProvider).asData?.value.length ?? 0;
+    final upload = ref.watch(uploadControllerProvider);
 
     final session = switch (sessionAsync) {
       AsyncData(:final value) => value,
@@ -187,6 +265,22 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
     };
 
     return Scaffold(
+      floatingActionButton: _selecting
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 78),
+              child: FloatingActionButton(
+                tooltip: 'Upload',
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+                onPressed: () => _onUploadPressed(
+                  parentId: parentId,
+                  destName: destName,
+                  existingFolders: contents.asData?.value.folders ?? const [],
+                ),
+                child: const Icon(Icons.add_rounded, size: 28),
+              ),
+            ),
       appBar: _selecting
           ? AppBar(
               backgroundColor: AppColors.surface,
@@ -266,6 +360,19 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
       body: Column(
         children: [
           _BreadcrumbBar(path: path, onNavigate: _clearSelection),
+          UploadProgressBanner(
+            upload: upload,
+            onCancel: () =>
+                ref.read(uploadControllerProvider.notifier).cancel(),
+            onDismiss: () =>
+                ref.read(uploadControllerProvider.notifier).dismiss(),
+            onTap: () => showUploadSummarySheet(
+              context,
+              upload: upload,
+              onCancel: () =>
+                  ref.read(uploadControllerProvider.notifier).cancel(),
+            ),
+          ),
           Expanded(
             child: PopScope(
               canPop: !_selecting && path.isEmpty,

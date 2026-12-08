@@ -12,6 +12,7 @@ import '../models/gallery.dart';
 import '../models/images.dart';
 import '../models/media.dart';
 import '../models/trash.dart';
+import '../models/uploads.dart';
 
 class BridgeException implements Exception {
   final String code;
@@ -113,6 +114,33 @@ abstract class TrashApi {
   Future<int> emptyTrash();
 }
 
+/// File and folder upload endpoints.
+abstract class UploadsApi {
+  /// Scans a local folder path without mutating anything.
+  Future<UploadPlan> planFolderUpload(String path, {bool encrypt = false});
+
+  /// Starts uploading one or more local file paths into [parentId].
+  Future<String> startFilesUpload(
+    List<String> paths, {
+    String parentId = '',
+    bool encrypt = false,
+  });
+
+  /// Starts importing a local folder path into [parentId].
+  Future<String> startFolderUpload(
+    String path, {
+    String parentId = '',
+    bool encrypt = false,
+    String conflict = '',
+  });
+
+  /// Returns current status for upload [id].
+  Future<UploadStatus> uploadStatus(String id);
+
+  /// Cancels upload [id].
+  Future<void> cancelUpload(String id);
+}
+
 class BridgeClient
     implements
         GalleryApi,
@@ -123,7 +151,8 @@ class BridgeClient
         FilesApi,
         SyncApi,
         DownloadsApi,
-        TrashApi {
+        TrashApi,
+        UploadsApi {
   final Dio _dio;
   final String _baseUrl;
   final String _token;
@@ -344,6 +373,71 @@ class BridgeClient
     );
     return (json['purged'] as num?)?.toInt() ?? 0;
   }
+
+  @override
+  Future<UploadPlan> planFolderUpload(String path, {bool encrypt = false}) async {
+    final json = await _getJson(
+      '/v1/uploads/plan',
+      method: 'POST',
+      payload: {'path': path, 'encrypt': encrypt},
+    );
+    return UploadPlan.fromJson(json);
+  }
+
+  @override
+  Future<String> startFilesUpload(
+    List<String> paths, {
+    String parentId = '',
+    bool encrypt = false,
+  }) async {
+    final json = await _getJson(
+      '/v1/uploads/files',
+      method: 'POST',
+      payload: {
+        'paths': paths,
+        'parent_id': parentId,
+        'encrypt': encrypt,
+      },
+    );
+    final id = json['id'] as String?;
+    if (id == null || id.isEmpty) {
+      throw const BridgeException('network', 'Cannot reach the TDrive engine');
+    }
+    return id;
+  }
+
+  @override
+  Future<String> startFolderUpload(
+    String path, {
+    String parentId = '',
+    bool encrypt = false,
+    String conflict = '',
+  }) async {
+    final json = await _getJson(
+      '/v1/uploads/folder',
+      method: 'POST',
+      payload: {
+        'path': path,
+        'parent_id': parentId,
+        'encrypt': encrypt,
+        if (conflict.isNotEmpty) 'conflict': conflict,
+      },
+    );
+    final id = json['id'] as String?;
+    if (id == null || id.isEmpty) {
+      throw const BridgeException('network', 'Cannot reach the TDrive engine');
+    }
+    return id;
+  }
+
+  @override
+  Future<UploadStatus> uploadStatus(String id) async => UploadStatus.fromJson(
+    await _getJson('/v1/uploads/${Uri.encodeComponent(id)}'),
+  );
+
+  @override
+  Future<void> cancelUpload(String id) =>
+      _post('/v1/uploads/${Uri.encodeComponent(id)}/cancel', const {});
 
   Future<void> _post(String path, Map<String, dynamic> body) =>
       _getJson(path, method: 'POST', payload: body);

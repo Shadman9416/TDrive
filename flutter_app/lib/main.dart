@@ -9,6 +9,7 @@ import 'state/gallery_providers.dart';
 import 'state/session.dart';
 import 'state/sync_controller.dart';
 import 'state/trash_providers.dart';
+import 'state/upload_controller.dart';
 import 'ui/root_gate.dart';
 import 'ui/theme.dart';
 
@@ -34,6 +35,9 @@ void main() {
           (ref) => ref.watch(bridgeClientProvider),
         ),
         trashApiProvider.overrideWith((ref) => ref.watch(bridgeClientProvider)),
+        uploadsApiProvider.overrideWith(
+          (ref) => ref.watch(bridgeClientProvider),
+        ),
       ],
       child: MaterialApp(
         title: 'TDrive Flutter',
