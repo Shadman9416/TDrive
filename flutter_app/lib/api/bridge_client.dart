@@ -11,6 +11,7 @@ import '../models/files.dart';
 import '../models/gallery.dart';
 import '../models/images.dart';
 import '../models/media.dart';
+import '../models/trash.dart';
 
 class BridgeException implements Exception {
   final String code;
@@ -91,6 +92,27 @@ abstract class DownloadsApi {
   Future<void> cancelDownload(String id);
 }
 
+/// Trash and delete endpoints.
+abstract class TrashApi {
+  /// Lists all restorable items in Trash for the active drive.
+  Future<List<TrashEntry>> listTrash();
+
+  /// Moves one or more files and/or folders to Trash.
+  Future<int> moveToTrash({
+    List<int> fileIds = const [],
+    List<String> folderIds = const [],
+  });
+
+  /// Restores a single trashed object.
+  Future<void> restoreFromTrash(String objectId);
+
+  /// Permanently deletes a single trashed object and its Telegram bodies.
+  Future<void> purgeFromTrash(String objectId);
+
+  /// Permanently deletes every item in Trash, stopping at the first error.
+  Future<int> emptyTrash();
+}
+
 class BridgeClient
     implements
         GalleryApi,
@@ -100,7 +122,8 @@ class BridgeClient
         MediaApi,
         FilesApi,
         SyncApi,
-        DownloadsApi {
+        DownloadsApi,
+        TrashApi {
   final Dio _dio;
   final String _baseUrl;
   final String _token;
@@ -281,6 +304,46 @@ class BridgeClient
   @override
   Future<void> cancelDownload(String id) =>
       _post('/v1/downloads/${Uri.encodeComponent(id)}/cancel', const {});
+
+  @override
+  Future<List<TrashEntry>> listTrash() async {
+    final json = await _getJson('/v1/trash');
+    return ((json['items'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(TrashEntry.fromJson)
+        .toList();
+  }
+
+  @override
+  Future<int> moveToTrash({
+    List<int> fileIds = const [],
+    List<String> folderIds = const [],
+  }) async {
+    final json = await _getJson(
+      '/v1/trash/move',
+      method: 'POST',
+      payload: {'file_ids': fileIds, 'folder_ids': folderIds},
+    );
+    return (json['trashed'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
+  Future<void> restoreFromTrash(String objectId) =>
+      _post('/v1/trash/restore', {'object_id': objectId});
+
+  @override
+  Future<void> purgeFromTrash(String objectId) =>
+      _post('/v1/trash/purge', {'object_id': objectId});
+
+  @override
+  Future<int> emptyTrash() async {
+    final json = await _getJson(
+      '/v1/trash/empty',
+      method: 'POST',
+      payload: const {},
+    );
+    return (json['purged'] as num?)?.toInt() ?? 0;
+  }
 
   Future<void> _post(String path, Map<String, dynamic> body) =>
       _getJson(path, method: 'POST', payload: body);

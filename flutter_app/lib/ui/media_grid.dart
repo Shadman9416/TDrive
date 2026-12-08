@@ -11,6 +11,8 @@ class MediaGrid extends ConsumerStatefulWidget {
   final GallerySource source;
   final ImageSession session;
   final void Function(int index, GalleryItem item)? onTap;
+  final void Function(int index, GalleryItem item)? onLongPress;
+  final Set<int> selectedMsgIds;
   final VoidCallback? onReload;
   final String emptyMessage;
 
@@ -19,6 +21,8 @@ class MediaGrid extends ConsumerStatefulWidget {
     required this.source,
     required this.session,
     this.onTap,
+    this.onLongPress,
+    this.selectedMsgIds = const {},
     this.onReload,
     this.emptyMessage = 'No photos yet',
   });
@@ -96,14 +100,20 @@ class _MediaGridState extends ConsumerState<MediaGrid> {
                         child: ColoredBox(color: placeholder),
                       );
                     }
+                    final selecting = widget.selectedMsgIds.isNotEmpty;
+                    final selected = widget.selectedMsgIds.contains(item.msgId);
                     return Semantics(
                       button: true,
+                      selected: selecting ? selected : null,
                       label: item.isVideo
                           ? 'Video ${item.name}'
                           : 'Photo ${item.name}',
                       excludeSemantics: true,
                       child: GestureDetector(
                         onTap: () => widget.onTap?.call(index, item),
+                        onLongPress: widget.onLongPress == null
+                            ? null
+                            : () => widget.onLongPress!(index, item),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(6),
                           child: Stack(
@@ -114,6 +124,26 @@ class _MediaGridState extends ConsumerState<MediaGrid> {
                                 widget.session.thumbnailUrl(item),
                                 isVideo: item.isVideo,
                               ),
+                              if (selected)
+                                ColoredBox(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.primary.withValues(alpha: 0.28),
+                                ),
+                              if (selecting)
+                                Positioned(
+                                  top: 5,
+                                  left: 5,
+                                  child: Icon(
+                                    selected
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    size: 20,
+                                    color: selected
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Colors.white70,
+                                  ),
+                                ),
                               if (item.isVideo)
                                 Positioned(
                                   left: 6,

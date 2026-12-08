@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/bridge_client.dart';
 import '../models/files.dart';
 import '../state/download_controller.dart';
+import '../state/trash_providers.dart';
 import 'file_row.dart';
 import 'theme.dart';
 
 const _largeFileBytes = 100 * 1024 * 1024;
 
-/// Opens a modal bottom sheet showing metadata and download/open actions for [file].
-Future<void> showFileDetailsSheet(BuildContext context, DriveFile file) =>
-    showModalBottomSheet<void>(
+/// Opens a modal bottom sheet showing metadata, download/open, and Trash
+/// actions for [file]. Returns `true` if the file was moved to Trash.
+Future<bool?> showFileDetailsSheet(BuildContext context, DriveFile file) =>
+    showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface2,
@@ -32,6 +35,8 @@ class FileDetailsSheet extends ConsumerStatefulWidget {
 
 class _FileDetailsSheetState extends ConsumerState<FileDetailsSheet> {
   String? _openError;
+  String? _trashError;
+  bool _trashing = false;
 
   late final DownloadController _controller;
 
@@ -92,6 +97,33 @@ class _FileDetailsSheetState extends ConsumerState<FileDetailsSheet> {
     if (!mounted) return;
     if (!result.opened) {
       setState(() => _openError = result.message);
+    }
+  }
+
+  Future<void> _onMoveToTrashPressed() async {
+    if (_trashing) return;
+    setState(() {
+      _trashing = true;
+      _trashError = null;
+    });
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await ref
+          .read(trashActionsProvider)
+          .moveToTrash(fileIds: [widget.file.msgId]);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Moved "${widget.file.name}" to Trash')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _trashing = false;
+        _trashError = e is BridgeException
+            ? e.message
+            : 'Could not move file to Trash';
+      });
     }
   }
 
@@ -165,6 +197,39 @@ class _FileDetailsSheetState extends ConsumerState<FileDetailsSheet> {
             ),
             const SizedBox(height: 20),
             _buildActionArea(dl),
+            if (_trashError != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _trashError!,
+                style: const TextStyle(fontSize: 13, color: AppColors.danger),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Semantics(
+              button: true,
+              label: 'Move to Trash',
+              child: SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                    side: BorderSide(
+                      color: AppColors.danger.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  onPressed: _trashing ? null : _onMoveToTrashPressed,
+                  icon: _trashing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.delete_outline_rounded, size: 20),
+                  label: Text(_trashing ? 'Moving to Trash...' : 'Move to Trash'),
+                ),
+              ),
+            ),
           ],
         ),
       ),

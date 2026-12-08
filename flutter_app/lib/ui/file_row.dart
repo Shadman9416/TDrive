@@ -51,6 +51,9 @@ class FileRow extends StatelessWidget {
   final Widget leading;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool selectionMode;
+  final bool selected;
 
   const FileRow({
     super.key,
@@ -59,29 +62,50 @@ class FileRow extends StatelessWidget {
     required this.leading,
     this.trailing,
     this.onTap,
+    this.onLongPress,
+    this.selectionMode = false,
+    this.selected = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: onTap != null,
+      selected: selectionMode ? selected : null,
       label: '$title, $subtitle',
       excludeSemantics: true,
       child: Material(
-        color: AppColors.surface,
+        color: selected
+            ? AppColors.accent.withValues(alpha: 0.14)
+            : AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(
+            color: selected
+                ? AppColors.accent.withValues(alpha: 0.65)
+                : AppColors.border,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           child: SizedBox(
             height: 64,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: [
+                  if (selectionMode) ...[
+                    Icon(
+                      selected
+                          ? Icons.check_box_rounded
+                          : Icons.check_box_outline_blank_rounded,
+                      color: selected ? AppColors.accent : AppColors.muted,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   Container(
                     width: 44,
                     height: 44,

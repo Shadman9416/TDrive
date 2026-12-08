@@ -2,11 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/bridge_client.dart';
+import '../models/files.dart';
+import '../models/gallery.dart';
 import '../models/images.dart';
 import '../state/gallery_providers.dart';
 import '../state/sync_controller.dart';
 import '../state/gallery_source.dart';
+import '../state/trash_providers.dart';
+import 'file_details_sheet.dart';
 import 'media_grid.dart';
+import 'theme.dart';
 import 'viewer_screen.dart';
 
 /// Opens the viewer over the whole main timeline at [index].
@@ -58,6 +63,66 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
   GallerySource? _source;
   Object? _error;
   bool _loading = true;
+  final Set<int> _selectedIds = {};
+  bool _trashing = false;
+
+  void _toggleSelected(int msgId) {
+    setState(() {
+      if (!_selectedIds.remove(msgId)) {
+        _selectedIds.add(msgId);
+      }
+    });
+  }
+
+  Future<void> _trashSelected() async {
+    if (_selectedIds.isEmpty || _trashing) return;
+    final ids = _selectedIds.toList();
+    setState(() => _trashing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final count = await ref
+          .read(trashActionsProvider)
+          .moveToTrash(fileIds: ids);
+      if (!mounted) return;
+      setState(() {
+        _selectedIds.clear();
+        _trashing = false;
+      });
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Moved $count ${count == 1 ? 'item' : 'items'} to Trash',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _trashing = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is BridgeException
+                ? e.message
+                : 'Could not move items to Trash',
+          ),
+        ),
+      );
+    }
+  }
+
+  DriveFile _toDriveFile(GalleryItem item) => DriveFile(
+    msgId: item.msgId,
+    name: item.name,
+    size: item.size,
+    parentId: item.parentId,
+    uploadTime: DateTime.fromMillisecondsSinceEpoch(
+      item.uploadTime * 1000,
+      isUtc: true,
+    ),
+    encrypted: item.encrypted,
+    plaintextSize: item.plaintextSize,
+    revision: item.revision,
+  );
 
   @override
   void initState() {
@@ -130,22 +195,77 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
         data: (s) => MediaGrid(
           source: _source!,
           session: s,
+          selectedMsgIds: _selectedIds,
           onReload: _load,
-          onTap: (index, item) => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ViewerScreen(
-                source: _source!,
-                session: s,
-                initialIndex: index,
+          onLongPress: (_, item) => _toggleSelected(item.msgId),
+          onTap: (index, item) {
+            if (_selectedIds.isNotEmpty) {
+              _toggleSelected(item.msgId);
+              return;
+            }
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (viewerContext) => ViewerScreen(
+                  source: _source!,
+                  session: s,
+                  initialIndex: index,
+                  onInfo: (viewed) async {
+                    final trashed = await showFileDetailsSheet(
+                      viewerContext,
+                      _toDriveFile(viewed),
+                    );
+                    if (trashed == true && viewerContext.mounted) {
+                      Navigator.of(viewerContext).pop();
+                    }
+                  },
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       );
     }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Photos')),
-      body: body,
+    final selecting = _selectedIds.isNotEmpty;
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && selecting) {
+          setState(() => _selectedIds.clear());
+        }
+      },
+      child: Scaffold(
+        appBar: selecting
+            ? AppBar(
+                backgroundColor: AppColors.surface,
+                leading: IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Clear selection',
+                  onPressed: () => setState(() => _selectedIds.clear()),
+                ),
+                title: Text(
+                  '${_selectedIds.length} selected',
+                  style: const TextStyle(fontSize: 20),
+                ),
+                actions: [
+                  IconButton(
+                    icon: _trashing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.danger,
+                          ),
+                    tooltip: 'Move to Trash',
+                    onPressed: _trashing ? null : _trashSelected,
+                  ),
+                ],
+              )
+            : AppBar(title: const Text('Photos')),
+        body: body,
+      ),
     );
   }
 }

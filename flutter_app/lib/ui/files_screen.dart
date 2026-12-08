@@ -8,9 +8,11 @@ import '../state/files_providers.dart';
 import '../state/gallery_providers.dart';
 import '../state/sync_controller.dart';
 import '../state/gallery_source.dart';
+import '../state/trash_providers.dart';
 import 'file_details_sheet.dart';
 import 'file_row.dart';
 import 'theme.dart';
+import 'trash_screen.dart';
 import 'viewer_screen.dart';
 
 /// Opens [file] in the full-screen media viewer when it is a photo or video,
@@ -57,12 +59,15 @@ Future<void> openFileOrViewer(
           source: source,
           session: session!,
           initialIndex: index,
-          onInfo: (item) {
+          onInfo: (item) async {
             final target = media.firstWhere(
               (m) => m.msgId == item.msgId,
               orElse: () => file,
             );
-            showFileDetailsSheet(viewerContext, target);
+            final trashed = await showFileDetailsSheet(viewerContext, target);
+            if (trashed == true && viewerContext.mounted) {
+              Navigator.of(viewerContext).pop();
+            }
           },
         ),
       ),
@@ -72,20 +77,109 @@ Future<void> openFileOrViewer(
   }
 }
 
-/// File manager tab displaying folders and files with breadcrumb navigation.
-class FilesScreen extends ConsumerWidget {
+/// File manager tab displaying folders and files with breadcrumb navigation,
+/// long-press multi-select, and Trash access.
+class FilesScreen extends ConsumerStatefulWidget {
   final void Function(DriveFile file)? onFileTap;
 
   const FilesScreen({super.key, this.onFileTap});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FilesScreen> createState() => _FilesScreenState();
+}
+
+class _FilesScreenState extends ConsumerState<FilesScreen> {
+  final Set<int> _selectedFileIds = {};
+  final Set<String> _selectedFolderIds = {};
+  bool _trashing = false;
+
+  bool get _selecting =>
+      _selectedFileIds.isNotEmpty || _selectedFolderIds.isNotEmpty;
+
+  int get _selectedCount => _selectedFileIds.length + _selectedFolderIds.length;
+
+  void _clearSelection() {
+    if (!_selecting) return;
+    setState(() {
+      _selectedFileIds.clear();
+      _selectedFolderIds.clear();
+    });
+  }
+
+  void _toggleFile(int msgId) {
+    setState(() {
+      if (!_selectedFileIds.remove(msgId)) {
+        _selectedFileIds.add(msgId);
+      }
+    });
+  }
+
+  void _toggleFolder(String folderId) {
+    setState(() {
+      if (!_selectedFolderIds.remove(folderId)) {
+        _selectedFolderIds.add(folderId);
+      }
+    });
+  }
+
+  void _selectAll(DriveContents data) {
+    setState(() {
+      for (final f in data.folders) {
+        _selectedFolderIds.add(f.id);
+      }
+      for (final f in data.files) {
+        _selectedFileIds.add(f.msgId);
+      }
+    });
+  }
+
+  Future<void> _trashSelected() async {
+    if (!_selecting || _trashing) return;
+    final fileIds = _selectedFileIds.toList();
+    final folderIds = _selectedFolderIds.toList();
+    setState(() => _trashing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final count = await ref
+          .read(trashActionsProvider)
+          .moveToTrash(fileIds: fileIds, folderIds: folderIds);
+      if (!mounted) return;
+      setState(() {
+        _selectedFileIds.clear();
+        _selectedFolderIds.clear();
+        _trashing = false;
+      });
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Moved $count ${count == 1 ? 'item' : 'items'} to Trash',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _trashing = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is BridgeException
+                ? e.message
+                : 'Could not move items to Trash',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final path = ref.watch(folderPathProvider);
     final parentId = currentParentId(path);
     final contents = ref.watch(sortedFolderContentsProvider(parentId));
     final sessionAsync = ref.watch(imageSessionProvider);
     final thumbBuilder = ref.watch(thumbnailBuilderProvider);
     final mode = ref.watch(filesViewModeProvider);
+    final trashCount = ref.watch(trashItemsProvider).asData?.value.length ?? 0;
 
     final session = switch (sessionAsync) {
       AsyncData(:final value) => value,
@@ -93,41 +187,95 @@ class FilesScreen extends ConsumerWidget {
     };
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Files'),
-        actions: [
-          IconButton(
-            icon: Icon(
-              mode == FilesViewMode.list
-                  ? Icons.grid_view_rounded
-                  : Icons.view_list_rounded,
-            ),
-            tooltip: mode == FilesViewMode.list ? 'Gallery view' : 'List view',
-            onPressed: () => ref
-                .read(filesViewModeProvider.notifier)
-                .set(
-                  mode == FilesViewMode.list
-                      ? FilesViewMode.gallery
-                      : FilesViewMode.list,
+      appBar: _selecting
+          ? AppBar(
+              backgroundColor: AppColors.surface,
+              leading: IconButton(
+                icon: const Icon(Icons.close_rounded),
+                tooltip: 'Clear selection',
+                onPressed: _clearSelection,
+              ),
+              title: Text(
+                '$_selectedCount selected',
+                style: const TextStyle(fontSize: 20),
+              ),
+              actions: [
+                if (contents.asData?.value != null)
+                  IconButton(
+                    icon: const Icon(Icons.done_all_rounded),
+                    tooltip: 'Select all',
+                    onPressed: () => _selectAll(contents.asData!.value),
+                  ),
+                IconButton(
+                  icon: _trashing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.danger,
+                        ),
+                  tooltip: 'Move to Trash',
+                  onPressed: _trashing ? null : _trashSelected,
                 ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.sort_rounded),
-            tooltip: 'Sort',
-            onPressed: () => _showSortSheet(context),
-          ),
-        ],
-      ),
+              ],
+            )
+          : AppBar(
+              title: const Text('Files'),
+              actions: [
+                IconButton(
+                  icon: Badge(
+                    isLabelVisible: trashCount > 0,
+                    label: Text('$trashCount'),
+                    backgroundColor: AppColors.accent,
+                    child: const Icon(Icons.delete_outline_rounded),
+                  ),
+                  tooltip: 'Trash',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const TrashScreen(),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(
+                    mode == FilesViewMode.list
+                        ? Icons.grid_view_rounded
+                        : Icons.view_list_rounded,
+                  ),
+                  tooltip: mode == FilesViewMode.list
+                      ? 'Gallery view'
+                      : 'List view',
+                  onPressed: () => ref
+                      .read(filesViewModeProvider.notifier)
+                      .set(
+                        mode == FilesViewMode.list
+                            ? FilesViewMode.gallery
+                            : FilesViewMode.list,
+                      ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.sort_rounded),
+                  tooltip: 'Sort',
+                  onPressed: () => _showSortSheet(context),
+                ),
+              ],
+            ),
       body: Column(
         children: [
-          _BreadcrumbBar(path: path),
+          _BreadcrumbBar(path: path, onNavigate: _clearSelection),
           Expanded(
             child: PopScope(
-              canPop: path.isEmpty,
+              canPop: !_selecting && path.isEmpty,
               onPopInvokedWithResult: (didPop, _) {
-                if (!didPop) {
-                  ref.read(folderPathProvider.notifier).pop();
+                if (didPop) return;
+                if (_selecting) {
+                  _clearSelection();
+                  return;
                 }
+                ref.read(folderPathProvider.notifier).pop();
               },
               child: contents.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -157,7 +305,12 @@ class FilesScreen extends ConsumerWidget {
                   contents: data,
                   session: session,
                   thumbBuilder: thumbBuilder,
-                  onFileTap: onFileTap,
+                  onFileTap: widget.onFileTap,
+                  selectionMode: _selecting,
+                  selectedFileIds: _selectedFileIds,
+                  selectedFolderIds: _selectedFolderIds,
+                  onToggleFile: _toggleFile,
+                  onToggleFolder: _toggleFolder,
                 ),
               ),
             ),
@@ -181,8 +334,9 @@ class FilesScreen extends ConsumerWidget {
 
 class _BreadcrumbBar extends ConsumerWidget {
   final List<PathEntry> path;
+  final VoidCallback? onNavigate;
 
-  const _BreadcrumbBar({required this.path});
+  const _BreadcrumbBar({required this.path, this.onNavigate});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -198,7 +352,12 @@ class _BreadcrumbBar extends ConsumerWidget {
             _CrumbButton(
               label: 'All files',
               isCurrent: path.isEmpty,
-              onTap: path.isEmpty ? null : notifier.reset,
+              onTap: path.isEmpty
+                  ? null
+                  : () {
+                      onNavigate?.call();
+                      notifier.reset();
+                    },
             ),
             for (var i = 0; i < path.length; i++) ...[
               const Padding(
@@ -212,7 +371,12 @@ class _BreadcrumbBar extends ConsumerWidget {
               _CrumbButton(
                 label: path[i].name,
                 isCurrent: i == path.length - 1,
-                onTap: i == path.length - 1 ? null : () => notifier.popTo(i),
+                onTap: i == path.length - 1
+                    ? null
+                    : () {
+                        onNavigate?.call();
+                        notifier.popTo(i);
+                      },
               ),
             ],
           ],
@@ -265,6 +429,11 @@ class _FolderContentsView extends ConsumerWidget {
   final ThumbnailBuilder thumbBuilder;
   final void Function(DriveFile file)? onFileTap;
   final FilesViewMode mode;
+  final bool selectionMode;
+  final Set<int> selectedFileIds;
+  final Set<String> selectedFolderIds;
+  final void Function(int msgId) onToggleFile;
+  final void Function(String folderId) onToggleFolder;
 
   const _FolderContentsView({
     required this.mode,
@@ -273,6 +442,11 @@ class _FolderContentsView extends ConsumerWidget {
     required this.session,
     required this.thumbBuilder,
     required this.onFileTap,
+    required this.selectionMode,
+    required this.selectedFileIds,
+    required this.selectedFolderIds,
+    required this.onToggleFile,
+    required this.onToggleFolder,
   });
 
   @override
@@ -317,12 +491,22 @@ class _FolderContentsView extends ConsumerWidget {
               itemBuilder: (context, index) {
                 if (index < folderCount) {
                   final folder = contents.folders[index];
+                  final selected = selectedFolderIds.contains(folder.id);
                   return _GridTile(
                     label: folder.name,
                     semantics: 'Folder ${folder.name}',
-                    onTap: () => ref
-                        .read(folderPathProvider.notifier)
-                        .push(folder.id, folder.name),
+                    selectionMode: selectionMode,
+                    selected: selected,
+                    onLongPress: () => onToggleFolder(folder.id),
+                    onTap: () {
+                      if (selectionMode) {
+                        onToggleFolder(folder.id);
+                      } else {
+                        ref
+                            .read(folderPathProvider.notifier)
+                            .push(folder.id, folder.name);
+                      }
+                    },
                     child: const Icon(
                       Icons.folder_rounded,
                       size: 44,
@@ -331,9 +515,12 @@ class _FolderContentsView extends ConsumerWidget {
                   );
                 }
                 final file = contents.files[index - folderCount];
+                final selected = selectedFileIds.contains(file.msgId);
                 final isMedia = file.isPhoto || file.isVideo;
                 void open() {
-                  if (onFileTap != null) {
+                  if (selectionMode) {
+                    onToggleFile(file.msgId);
+                  } else if (onFileTap != null) {
                     onFileTap!(file);
                   } else {
                     openFileOrViewer(context, ref, file, contents.files);
@@ -344,6 +531,9 @@ class _FolderContentsView extends ConsumerWidget {
                   return _GridTile(
                     semantics:
                         '${file.isVideo ? 'Video' : 'Photo'} ${file.name}',
+                    selectionMode: selectionMode,
+                    selected: selected,
+                    onLongPress: () => onToggleFile(file.msgId),
                     onTap: open,
                     badge: file.isVideo
                         ? const Icon(
@@ -364,6 +554,9 @@ class _FolderContentsView extends ConsumerWidget {
                 return _GridTile(
                   label: file.name,
                   semantics: file.name,
+                  selectionMode: selectionMode,
+                  selected: selected,
+                  onLongPress: () => onToggleFile(file.msgId),
                   onTap: open,
                   child: Icon(
                     fileIconFor(file.extension),
@@ -381,9 +574,12 @@ class _FolderContentsView extends ConsumerWidget {
                 final Widget row;
                 if (index < folderCount) {
                   final folder = contents.folders[index];
+                  final selected = selectedFolderIds.contains(folder.id);
                   row = FileRow(
                     title: folder.name,
                     subtitle: 'Folder',
+                    selectionMode: selectionMode,
+                    selected: selected,
                     leading: const Icon(
                       Icons.folder_rounded,
                       color: AppColors.accent,
@@ -392,18 +588,28 @@ class _FolderContentsView extends ConsumerWidget {
                       Icons.chevron_right_rounded,
                       color: AppColors.muted,
                     ),
-                    onTap: () => ref
-                        .read(folderPathProvider.notifier)
-                        .push(folder.id, folder.name),
+                    onLongPress: () => onToggleFolder(folder.id),
+                    onTap: () {
+                      if (selectionMode) {
+                        onToggleFolder(folder.id);
+                      } else {
+                        ref
+                            .read(folderPathProvider.notifier)
+                            .push(folder.id, folder.name);
+                      }
+                    },
                   );
                 } else {
                   final file = contents.files[index - folderCount];
+                  final selected = selectedFileIds.contains(file.msgId);
                   final showThumb =
                       (file.isPhoto || file.isVideo) && session != null;
                   row = FileRow(
                     title: file.name,
                     subtitle:
                         '${formatBytes(file.displaySize)} · ${formatDate(file.uploadTime)}',
+                    selectionMode: selectionMode,
+                    selected: selected,
                     leading: showThumb
                         ? SizedBox.expand(
                             child: thumbBuilder(
@@ -426,8 +632,11 @@ class _FolderContentsView extends ConsumerWidget {
                             color: AppColors.muted,
                           )
                         : null,
+                    onLongPress: () => onToggleFile(file.msgId),
                     onTap: () {
-                      if (onFileTap != null) {
+                      if (selectionMode) {
+                        onToggleFile(file.msgId);
+                      } else if (onFileTap != null) {
                         onFileTap!(file);
                       } else {
                         openFileOrViewer(context, ref, file, contents.files);
@@ -574,11 +783,17 @@ class _GridTile extends StatelessWidget {
   final String semantics;
   final Widget? badge;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final bool selectionMode;
+  final bool selected;
 
   const _GridTile({
     required this.child,
     required this.semantics,
     required this.onTap,
+    this.onLongPress,
+    this.selectionMode = false,
+    this.selected = false,
     this.label,
     this.badge,
   });
@@ -587,10 +802,12 @@ class _GridTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      selected: selectionMode ? selected : null,
       label: semantics,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: Stack(
@@ -598,6 +815,20 @@ class _GridTile extends StatelessWidget {
             children: [
               ColoredBox(color: AppColors.surface),
               if (label == null) child else Center(child: child),
+              if (selected)
+                ColoredBox(color: AppColors.accent.withValues(alpha: 0.24)),
+              if (selectionMode)
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  child: Icon(
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 20,
+                    color: selected ? AppColors.accent : Colors.white70,
+                  ),
+                ),
               if (label != null)
                 Positioned(
                   left: 6,
