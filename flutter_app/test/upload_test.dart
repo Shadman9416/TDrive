@@ -76,7 +76,12 @@ class _FakeUploadsApi implements UploadsApi {
 
 class _FakePlatform implements MobileUploadPlatform {
   List<String> filesToPick = const ['/tmp/report.pdf'];
-  String? folderToPick = '/tmp/Work';
+  PickedFolder? folderToPick = const PickedFolder.path('/tmp/Work');
+  UploadPlan? safScanResult;
+  String stagedFolderPath = '/cache/tdrive_folder_stage/1/Work';
+  int scanCalls = 0;
+  int stageCalls = 0;
+  int cancelStagingCalls = 0;
   final List<bool> keepAwakeCalls = [];
   int clearCalls = 0;
 
@@ -84,7 +89,29 @@ class _FakePlatform implements MobileUploadPlatform {
   Future<List<String>> pickFiles() async => filesToPick;
 
   @override
-  Future<String?> pickFolder() async => folderToPick;
+  Future<PickedFolder?> pickFolder() async => folderToPick;
+
+  @override
+  Future<UploadPlan?> scanPickedFolder(PickedFolder folder) async {
+    if (!folder.isSaf) return null;
+    scanCalls++;
+    return safScanResult;
+  }
+
+  @override
+  Future<String> stagePickedFolder(
+    PickedFolder folder, {
+    int expectedBytes = 0,
+  }) async {
+    if (!folder.isSaf) return folder.path ?? '';
+    stageCalls++;
+    return stagedFolderPath;
+  }
+
+  @override
+  Future<void> cancelFolderStaging() async {
+    cancelStagingCalls++;
+  }
 
   @override
   Future<void> clearTempFiles() async {
@@ -214,5 +241,115 @@ void main() {
     expect(platform.keepAwakeCalls, contains(true));
     expect(platform.keepAwakeCalls, contains(false));
     expect(find.text('Upload complete'), findsOneWidget);
+  });
+
+  testWidgets('Android SAF folder scans without staging until Start upload', (
+    tester,
+  ) async {
+    final uploadsApi = _FakeUploadsApi();
+    final platform = _FakePlatform()
+      ..folderToPick = const PickedFolder.safUri(
+        'content://com.android.externalstorage.documents/tree/primary%3A88060',
+        name: '88060',
+      )
+      ..safScanResult = const UploadPlan(
+        name: '88060',
+        files: 5,
+        folders: 2,
+        bytes: 12000,
+      )
+      ..stagedFolderPath = '/data/cache/tdrive_folder_stage/1/88060';
+    final filesApi = _FakeFilesApi(const DriveContents());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          filesApiProvider.overrideWithValue(filesApi),
+          trashApiProvider.overrideWithValue(_FakeTrashApi()),
+          uploadsApiProvider.overrideWithValue(uploadsApi),
+          mobileUploadPlatformProvider.overrideWithValue(platform),
+          imageSessionProvider.overrideWith(
+            (ref) async => const ImageSession(
+              baseUrl: 'http://127.0.0.1:1',
+              token: 't',
+              channelId: 1,
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: FilesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Upload'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload folder'));
+    await tester.pumpAndSettle();
+
+    // Scanned via SAF, not yet staged
+    expect(find.text('Ready to upload "88060"'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(platform.scanCalls, 1);
+    expect(platform.stageCalls, 0);
+
+    // Cancel does not stage anything
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(platform.stageCalls, 0);
+
+    // Pick again and start upload -> stages, uploads staged path, cleans up
+    await tester.tap(find.byTooltip('Upload'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload folder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start upload'));
+    await tester.pumpAndSettle();
+
+    expect(platform.stageCalls, 1);
+    expect(uploadsApi.startedFolder, '/data/cache/tdrive_folder_stage/1/88060');
+    expect(platform.clearCalls, greaterThanOrEqualTo(1));
+  });
+
+  testWidgets('Folder scan sheet shows error notice when folder cannot be read', (
+    tester,
+  ) async {
+    final uploadsApi = _FakeUploadsApi()
+      ..nextPlan = const UploadPlan(
+        name: '88060',
+        files: 0,
+        folders: 0,
+        bytes: 0,
+        errorCount: 1,
+        errors: ['88060: permission denied'],
+      );
+    final platform = _FakePlatform();
+    final filesApi = _FakeFilesApi(const DriveContents());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          filesApiProvider.overrideWithValue(filesApi),
+          trashApiProvider.overrideWithValue(_FakeTrashApi()),
+          uploadsApiProvider.overrideWithValue(uploadsApi),
+          mobileUploadPlatformProvider.overrideWithValue(platform),
+          imageSessionProvider.overrideWith(
+            (ref) async => const ImageSession(
+              baseUrl: 'http://127.0.0.1:1',
+              token: 't',
+              channelId: 1,
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: FilesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Upload'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload folder'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Could not read this folder'), findsOneWidget);
   });
 }
