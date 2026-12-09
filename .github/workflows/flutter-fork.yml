@@ -3,7 +3,7 @@ name: Flutter fork build
 # Manual build of the Flutter gallery app (app ID com.jeetraj.tdrive.flutter).
 # Runs when this file changes on custom/flutter-gallery (same pattern as android-fork.yml,
 # since workflow_dispatch needs the file on the default branch), or by hand.
-# Pushing a NEW flutter_app/changelogs/<n>.md builds and publishes release <n> automatically.
+# On push, the highest flutter_app/changelogs/<n>.md without a release flutter-v<n> is built and published.
 # Signed with the fork's own key from repository secrets.
 on:
   push:
@@ -35,13 +35,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
-          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           v="$INPUT_VERSION"
-          if [ -z "$v" ] && [ "${{ github.event_name }}" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
-            added=$(gh api "repos/${{ github.repository }}/compare/${BEFORE}...${GITHUB_SHA}" --jq '.files[] | select(.status=="added") | .filename' | sed -nE 's#^flutter_app/changelogs/([0-9]+)\.md$#\1#p')
-            if [ "$(echo "$added" | grep -c .)" = "1" ]; then v="$added"; fi
+          if [ -z "$v" ] && [ "${{ github.event_name }}" = "push" ]; then
+            v=$(ls flutter_app/changelogs | sed -nE 's#^([0-9]+)\.md$#\1#p' | sort -n | tail -1)
           fi
           if [ -n "$v" ] && gh release view "flutter-v${v}" >/dev/null 2>&1; then
             echo "release flutter-v${v} already exists; build only"; v=""
