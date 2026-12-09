@@ -234,6 +234,12 @@ class _FolderScanSheetState extends State<_FolderScanSheet> {
               const _NoticeBox(
                 'This folder has too many items to upload in one batch.',
               ),
+            if (plan.errorCount > 0)
+              _NoticeBox(
+                plan.files == 0
+                    ? 'Could not read this folder (${plan.errorCount} ${plan.errorCount == 1 ? 'error' : 'errors'}). Try picking it again or choosing a different folder.'
+                    : '${plan.errorCount} ${plan.errorCount == 1 ? 'item' : 'items'} could not be read and will be skipped.',
+              ),
             if (widget.folderAlreadyExists) ...[
               const SizedBox(height: 14),
               Text(

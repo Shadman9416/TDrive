@@ -206,13 +206,15 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
       return;
     }
 
-    final folderPath = await platform.pickFolder();
-    if (folderPath == null || folderPath.isEmpty || !mounted) return;
+    final pickedFolder = await platform.pickFolder();
+    if (pickedFolder == null || pickedFolder.isEmpty || !mounted) return;
 
     try {
-      final plan = await ref
-          .read(uploadsApiProvider)
-          .planFolderUpload(folderPath);
+      final plan =
+          await platform.scanPickedFolder(pickedFolder) ??
+          await ref
+              .read(uploadsApiProvider)
+              .planFolderUpload(pickedFolder.path!);
       if (!mounted) return;
       final collides = existingFolders.any(
         (f) => f.name.toLowerCase() == plan.name.toLowerCase(),
@@ -227,13 +229,14 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
       await ref
           .read(uploadControllerProvider.notifier)
           .startFolder(
-            folderPath,
+            pickedFolder,
             folderName: plan.name,
             parentId: parentId,
             destName: destName,
             conflict: decision.conflictPolicy,
             totalFiles: plan.files,
             skipped: plan.skippedCount,
+            expectedBytes: plan.bytes,
           );
     } catch (e) {
       if (!mounted) return;

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -16,16 +18,41 @@ final uploadsApiProvider = Provider<UploadsApi>(
   (ref) => throw UnimplementedError('override in main'),
 );
 
+/// A folder chosen by the user: either a direct filesystem path or an Android
+/// Storage Access Framework tree URI that is scanned and staged on demand.
+class PickedFolder {
+  final String? path;
+  final String? safUri;
+  final String name;
+
+  const PickedFolder.path(String this.path, {this.name = ''}) : safUri = null;
+  const PickedFolder.safUri(String this.safUri, {required this.name})
+    : path = null;
+
+  bool get isSaf => safUri != null && safUri!.isNotEmpty;
+  bool get isEmpty => !isSaf && (path == null || path!.isEmpty);
+}
+
 /// Abstraction around native file/folder pickers and screen keep-awake so
 /// widget tests can stub platform channels cleanly.
 abstract class MobileUploadPlatform {
   Future<List<String>> pickFiles();
-  Future<String?> pickFolder();
+  Future<PickedFolder?> pickFolder();
+  Future<UploadPlan?> scanPickedFolder(PickedFolder folder);
+  Future<String> stagePickedFolder(
+    PickedFolder folder, {
+    int expectedBytes = 0,
+  });
+  Future<void> cancelFolderStaging();
   Future<void> clearTempFiles();
   Future<void> setKeepAwake(bool enabled);
 }
 
 class DefaultMobileUploadPlatform implements MobileUploadPlatform {
+  static const MethodChannel _safChannel = MethodChannel(
+    'com.jeetraj.tdrive/folder_saf',
+  );
+
   const DefaultMobileUploadPlatform();
 
   @override
@@ -39,11 +66,76 @@ class DefaultMobileUploadPlatform implements MobileUploadPlatform {
   }
 
   @override
-  Future<String?> pickFolder() async {
+  Future<PickedFolder?> pickFolder() async {
+    if (Platform.isAndroid) {
+      final res = await _safChannel.invokeMapMethod<String, dynamic>(
+        'pickFolder',
+      );
+      if (res == null) return null;
+      final uri = (res['uri'] as String?) ?? '';
+      final name = (res['name'] as String?) ?? 'Folder';
+      if (uri.isEmpty) return null;
+      return PickedFolder.safUri(uri, name: name);
+    }
     // ignore: deprecated_member_use
     final dir = await FilePicker.getDirectoryPath();
     if (dir == null || dir.isEmpty) return null;
-    return dir;
+    return PickedFolder.path(dir);
+  }
+
+  @override
+  Future<UploadPlan?> scanPickedFolder(PickedFolder folder) async {
+    if (!folder.isSaf) return null;
+    try {
+      final res = await _safChannel.invokeMapMethod<String, dynamic>(
+        'scanFolder',
+        {'uri': folder.safUri},
+      );
+      if (res == null) {
+        throw const BridgeException('scan_failed', 'Could not scan folder');
+      }
+      return UploadPlan.fromJson(res);
+    } on PlatformException catch (e) {
+      throw BridgeException(
+        e.code,
+        e.message ?? 'Could not scan folder',
+      );
+    }
+  }
+
+  @override
+  Future<String> stagePickedFolder(
+    PickedFolder folder, {
+    int expectedBytes = 0,
+  }) async {
+    if (!folder.isSaf) return folder.path ?? '';
+    try {
+      final stagedPath = await _safChannel.invokeMethod<String>('stageFolder', {
+        'uri': folder.safUri,
+        'name': folder.name,
+        'expectedBytes': expectedBytes,
+      });
+      if (stagedPath == null || stagedPath.isEmpty) {
+        throw const BridgeException(
+          'stage_failed',
+          'Could not prepare folder for upload',
+        );
+      }
+      return stagedPath;
+    } on PlatformException catch (e) {
+      throw BridgeException(
+        e.code,
+        e.message ?? 'Could not prepare folder for upload',
+      );
+    }
+  }
+
+  @override
+  Future<void> cancelFolderStaging() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _safChannel.invokeMethod<void>('cancelStaging');
+    } catch (_) {}
   }
 
   @override
@@ -51,6 +143,11 @@ class DefaultMobileUploadPlatform implements MobileUploadPlatform {
     try {
       await FilePicker.clearTemporaryFiles();
     } catch (_) {}
+    if (Platform.isAndroid) {
+      try {
+        await _safChannel.invokeMethod<void>('clearStagedFolders');
+      } catch (_) {}
+    }
   }
 
   @override
@@ -161,15 +258,16 @@ class UploadController extends Notifier<UploadUiState> {
   }
 
   Future<void> startFolder(
-    String path, {
+    PickedFolder folder, {
     required String folderName,
     required String parentId,
     required String destName,
     String conflict = '',
     int totalFiles = 0,
     int skipped = 0,
+    int expectedBytes = 0,
   }) async {
-    if (path.isEmpty || state.isRunning) return;
+    if (folder.isEmpty || state.isRunning) return;
     final gen = ++_generation;
     final title = 'Uploading "$folderName"';
     state = UploadUiState(
@@ -178,15 +276,26 @@ class UploadController extends Notifier<UploadUiState> {
       destName: destName,
       total: totalFiles,
       skipped: skipped,
-      currentName: folderName,
+      currentName: folder.isSaf ? 'Preparing files…' : folderName,
     );
     final platform = ref.read(mobileUploadPlatformProvider);
     await platform.setKeepAwake(true);
     try {
+      final localPath = await platform.stagePickedFolder(
+        folder,
+        expectedBytes: expectedBytes,
+      );
+      if (!ref.mounted || gen != _generation) {
+        await platform.clearTempFiles();
+        return;
+      }
       final id = await ref
           .read(uploadsApiProvider)
-          .startFolderUpload(path, parentId: parentId, conflict: conflict);
-      if (!ref.mounted || gen != _generation) return;
+          .startFolderUpload(localPath, parentId: parentId, conflict: conflict);
+      if (!ref.mounted || gen != _generation) {
+        await platform.clearTempFiles();
+        return;
+      }
       state = UploadUiState(
         phase: UploadPhase.running,
         jobId: id,
@@ -199,7 +308,12 @@ class UploadController extends Notifier<UploadUiState> {
       _startPolling(id, gen);
     } catch (e) {
       await platform.setKeepAwake(false);
+      await platform.clearTempFiles();
       if (!ref.mounted || gen != _generation) return;
+      if (e is BridgeException && e.code == 'cancelled') {
+        state = const UploadUiState(phase: UploadPhase.cancelled);
+        return;
+      }
       state = UploadUiState(
         phase: UploadPhase.failed,
         title: title,
@@ -264,12 +378,13 @@ class UploadController extends Notifier<UploadUiState> {
     _pollTimer?.cancel();
     _pollTimer = null;
     _generation++;
+    final platform = ref.read(mobileUploadPlatformProvider);
+    await platform.cancelFolderStaging();
     if (id != null) {
       try {
         await ref.read(uploadsApiProvider).cancelUpload(id);
       } catch (_) {}
     }
-    final platform = ref.read(mobileUploadPlatformProvider);
     await platform.setKeepAwake(false);
     await platform.clearTempFiles();
     if (!ref.mounted) return;
