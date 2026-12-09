@@ -3,11 +3,14 @@ name: Flutter fork build
 # Manual build of the Flutter gallery app (app ID com.jeetraj.tdrive.flutter).
 # Runs when this file changes on custom/flutter-gallery (same pattern as android-fork.yml,
 # since workflow_dispatch needs the file on the default branch), or by hand.
+# Pushing a NEW flutter_app/changelogs/<n>.md builds and publishes release <n> automatically.
 # Signed with the fork's own key from repository secrets.
 on:
   push:
     branches: [custom/flutter-gallery]
-    paths: ['.github/workflows/flutter-fork.yml']
+    paths:
+      - '.github/workflows/flutter-fork.yml'
+      - 'flutter_app/changelogs/*.md'
   workflow_dispatch:
     inputs:
       version:
@@ -26,6 +29,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Resolve release version
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          v="$INPUT_VERSION"
+          if [ -z "$v" ] && [ "${{ github.event_name }}" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            added=$(gh api "repos/${{ github.repository }}/compare/${BEFORE}...${GITHUB_SHA}" --jq '.files[] | select(.status=="added") | .filename' | sed -nE 's#^flutter_app/changelogs/([0-9]+)\.md$#\1#p')
+            if [ "$(echo "$added" | grep -c .)" = "1" ]; then v="$added"; fi
+          fi
+          if [ -n "$v" ] && gh release view "flutter-v${v}" >/dev/null 2>&1; then
+            echo "release flutter-v${v} already exists; build only"; v=""
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "release version: '${v}'"
 
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
@@ -126,10 +148,10 @@ jobs:
           retention-days: 14
 
       - name: Publish GitHub release with changelog
-        if: ${{ inputs.version != '' }}
+        if: ${{ steps.ver.outputs.version != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail
           notes="flutter_app/changelogs/${VERSION}.md"
