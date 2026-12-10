@@ -87,6 +87,7 @@ type uploadJob struct {
 	state       string
 	total       int
 	done        int
+	baseSkipped int
 	skipped     int
 	failed      int
 	currentName string
@@ -207,6 +208,7 @@ func (m *UploadManager) StartFolder(channelID int64, path, parentID string, encr
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	folderName := filepath.Base(path)
+	baseSkipped := plan.Empty + plan.Oversize + plan.Ignored
 	job := &uploadJob{
 		id:          id,
 		kind:        "folder",
@@ -214,7 +216,8 @@ func (m *UploadManager) StartFolder(channelID int64, path, parentID string, encr
 		channelID:   channelID,
 		state:       "running",
 		total:       plan.Files,
-		skipped:     plan.Empty + plan.Oversize + plan.Ignored,
+		baseSkipped: baseSkipped,
+		skipped:     baseSkipped,
 		currentName: folderName,
 		cancel:      cancel,
 		doneCh:      make(chan struct{}),
@@ -324,6 +327,76 @@ func (m *UploadManager) Status(id string) (UploadStatus, error) {
 		CurrentName: job.currentName,
 		Error:       job.errMsg,
 	}, nil
+}
+
+// HandleEvent updates the active upload job from backend progress events so
+// polling clients see per-file progress during folder imports and multi-file
+// batches.
+func (m *UploadManager) HandleEvent(name string, args ...any) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.activeID == "" {
+		return
+	}
+	job, ok := m.jobs[m.activeID]
+	if !ok || job.state != "running" {
+		return
+	}
+
+	switch name {
+	case "import_upload_progress":
+		if job.kind != "folder" || len(args) == 0 {
+			return
+		}
+		payload, ok := args[0].(map[string]any)
+		if !ok {
+			return
+		}
+		if total, ok := intFromAny(payload["total"]); ok && total > 0 {
+			job.total = total
+		}
+		if done, ok := intFromAny(payload["done"]); ok {
+			job.done = done
+		}
+		if failed, ok := intFromAny(payload["failed"]); ok {
+			job.failed = failed
+		}
+		if conflictsSkipped, ok := intFromAny(payload["conflictsSkipped"]); ok {
+			job.skipped = job.baseSkipped + conflictsSkipped
+		}
+		if active, ok := payload["active"].([]map[string]any); ok && len(active) > 0 {
+			if activeName, ok := active[0]["name"].(string); ok && activeName != "" {
+				job.currentName = activeName
+			}
+		}
+	case "upload_start":
+		if job.kind == "files" && len(args) >= 2 {
+			if fileName, ok := args[1].(string); ok && fileName != "" {
+				job.currentName = fileName
+			}
+		}
+	case "upload_complete":
+		if job.kind == "files" {
+			job.done++
+		}
+	case "upload_error":
+		if job.kind == "files" {
+			job.failed++
+		}
+	}
+}
+
+func intFromAny(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case float64:
+		return int(n), true
+	default:
+		return 0, false
+	}
 }
 
 // Cancel stops a running upload job.

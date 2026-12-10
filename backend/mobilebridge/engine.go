@@ -206,9 +206,20 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 		return nil, fmt.Errorf("acquire backend lock: %w", err)
 	}
 	tracker := NewLoginTracker()
+	var eng *core.Engine
+	uploads := NewUploadManager(func() UploadService {
+		if eng == nil {
+			return nil
+		}
+		svc := eng.FileService()
+		if svc == nil {
+			return nil
+		}
+		return svc
+	})
 	thumbs := thumbnail.NewCache(filepath.Join(cacheDir, "thumbs"), thumbCacheBytes)
-	eng, err := core.New(ctx, core.Config{
-		Events: tracker,
+	eng, err = core.New(ctx, core.Config{
+		Events: eventFanout{tracker.Emit, uploads.HandleEvent},
 		Warnf:  func(string, ...any) {},
 		Thumbs: thumbs,
 	})
@@ -231,16 +242,19 @@ func CoreEngineFactory(ctx context.Context, dataDir, cacheDir string) (Engine, e
 		}
 		return filepath.Join(c, "downloads"), nil
 	})
-	uploads := NewUploadManager(func() UploadService {
-		svc := eng.FileService()
-		if svc == nil {
-			return nil
-		}
-		return svc
-	})
 	return &coreEngine{Engine: eng, GalleryReader: eng.ReadService(), lock: lock, tracker: tracker,
 		images: images, media: mediaBackend, thumbs: thumbs,
 		setup: NewSetupRunner(coreDrives{eng, images}, tracker.Scan), downloads: downloads, uploads: uploads}, nil
+}
+
+type eventFanout []func(string, ...any)
+
+func (f eventFanout) Emit(name string, args ...any) {
+	for _, fn := range f {
+		if fn != nil {
+			fn(name, args...)
+		}
+	}
 }
 
 var (

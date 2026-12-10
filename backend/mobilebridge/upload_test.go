@@ -191,3 +191,41 @@ func TestUploadBusyAndCancel(t *testing.T) {
 	}
 	waitForUploadState(t, h, start.ID, "cancelled")
 }
+
+func TestUploadFolderLiveProgressEvents(t *testing.T) {
+	block := make(chan struct{})
+	svc := &fakeUploadService{
+		plan:    fileservice.ImportPlan{Files: 5, Empty: 1},
+		blockCh: block,
+	}
+	m := NewUploadManager(func() UploadService { return svc })
+	h := NewUploadMux(m, func() int64 { return 42 })
+
+	rec := doUploadReq(h, http.MethodPost, "/v1/uploads/folder", `{"path":"/tmp/Album","parent_id":"","conflict":"skip"}`)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("start = %d, want 202", rec.Code)
+	}
+	var start struct{ ID string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &start)
+
+	m.HandleEvent("import_upload_progress", map[string]any{
+		"total":            5,
+		"done":             2,
+		"failed":           1,
+		"conflictsSkipped": 1,
+		"active": []map[string]any{
+			{"name": "photo3.jpg"},
+		},
+	})
+
+	st, err := m.Status(start.ID)
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	if st.Done != 2 || st.Failed != 1 || st.Skipped != 2 || st.CurrentName != "photo3.jpg" {
+		t.Fatalf("unexpected live status: %+v", st)
+	}
+
+	close(block)
+	waitForUploadState(t, h, start.ID, "done")
+}
