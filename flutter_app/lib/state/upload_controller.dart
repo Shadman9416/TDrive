@@ -68,14 +68,21 @@ class DefaultMobileUploadPlatform implements MobileUploadPlatform {
   @override
   Future<PickedFolder?> pickFolder() async {
     if (Platform.isAndroid) {
-      final res = await _safChannel.invokeMapMethod<String, dynamic>(
-        'pickFolder',
-      );
-      if (res == null) return null;
-      final uri = (res['uri'] as String?) ?? '';
-      final name = (res['name'] as String?) ?? 'Folder';
-      if (uri.isEmpty) return null;
-      return PickedFolder.safUri(uri, name: name);
+      try {
+        final res = await _safChannel.invokeMapMethod<String, dynamic>(
+          'pickFolder',
+        );
+        if (res == null) return null;
+        final uri = (res['uri'] as String?) ?? '';
+        final name = (res['name'] as String?) ?? 'Folder';
+        if (uri.isEmpty) return null;
+        return PickedFolder.safUri(uri, name: name);
+      } on PlatformException catch (e) {
+        throw BridgeException(
+          e.code,
+          e.message ?? 'Could not open folder picker',
+        );
+      }
     }
     // ignore: deprecated_member_use
     final dir = await FilePicker.getDirectoryPath();
@@ -196,6 +203,10 @@ class UploadUiState {
 
   bool get isVisible => phase != UploadPhase.idle;
   bool get isRunning => phase == UploadPhase.running;
+  bool get isPreparing =>
+      phase == UploadPhase.running &&
+      jobId == null &&
+      currentName == 'Preparing files…';
   double? get fraction =>
       total > 0 && done > 0 ? (done / total).clamp(0.0, 1.0) : null;
 }
@@ -235,7 +246,13 @@ class UploadController extends Notifier<UploadUiState> {
       final id = await ref
           .read(uploadsApiProvider)
           .startFilesUpload(paths, parentId: parentId);
-      if (!ref.mounted || gen != _generation) return;
+      if (!ref.mounted || gen != _generation) {
+        try {
+          await ref.read(uploadsApiProvider).cancelUpload(id);
+        } catch (_) {}
+        await platform.clearTempFiles();
+        return;
+      }
       state = UploadUiState(
         phase: UploadPhase.running,
         jobId: id,
@@ -293,6 +310,9 @@ class UploadController extends Notifier<UploadUiState> {
           .read(uploadsApiProvider)
           .startFolderUpload(localPath, parentId: parentId, conflict: conflict);
       if (!ref.mounted || gen != _generation) {
+        try {
+          await ref.read(uploadsApiProvider).cancelUpload(id);
+        } catch (_) {}
         await platform.clearTempFiles();
         return;
       }

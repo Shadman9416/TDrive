@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +17,7 @@ import 'ui/theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(const DefaultMobileUploadPlatform().clearTempFiles());
   PaintingBinding.instance.imageCache
     ..maximumSizeBytes = 80 << 20
     ..maximumSize = 600;

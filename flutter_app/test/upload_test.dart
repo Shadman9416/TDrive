@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,6 +81,7 @@ class _FakePlatform implements MobileUploadPlatform {
   PickedFolder? folderToPick = const PickedFolder.path('/tmp/Work');
   UploadPlan? safScanResult;
   String stagedFolderPath = '/cache/tdrive_folder_stage/1/Work';
+  Completer<String>? stageCompleter;
   int scanCalls = 0;
   int stageCalls = 0;
   int cancelStagingCalls = 0;
@@ -105,6 +108,7 @@ class _FakePlatform implements MobileUploadPlatform {
   }) async {
     if (!folder.isSaf) return folder.path ?? '';
     stageCalls++;
+    if (stageCompleter != null) return stageCompleter!.future;
     return stagedFolderPath;
   }
 
@@ -351,5 +355,66 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Could not read this folder'), findsOneWidget);
+  });
+
+  testWidgets('Cancelling during SAF staging stops preparation and cleans up', (
+    tester,
+  ) async {
+    final uploadsApi = _FakeUploadsApi();
+    final stageCompleter = Completer<String>();
+    final platform = _FakePlatform()
+      ..folderToPick = const PickedFolder.safUri(
+        'content://com.android.externalstorage.documents/tree/primary%3A88060',
+        name: '88060',
+      )
+      ..safScanResult = const UploadPlan(
+        name: '88060',
+        files: 5,
+        folders: 1,
+        bytes: 12000,
+      )
+      ..stageCompleter = stageCompleter;
+    final filesApi = _FakeFilesApi(const DriveContents());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          filesApiProvider.overrideWithValue(filesApi),
+          trashApiProvider.overrideWithValue(_FakeTrashApi()),
+          uploadsApiProvider.overrideWithValue(uploadsApi),
+          mobileUploadPlatformProvider.overrideWithValue(platform),
+          imageSessionProvider.overrideWith(
+            (ref) async => const ImageSession(
+              baseUrl: 'http://127.0.0.1:1',
+              token: 't',
+              channelId: 1,
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: FilesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Upload'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload folder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start upload'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Preparing files… · Screen kept awake'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Cancel upload'));
+    await tester.pump();
+
+    stageCompleter.complete('/data/cache/tdrive_folder_stage/1/88060');
+    await tester.pumpAndSettle();
+
+    expect(platform.cancelStagingCalls, 1);
+    expect(uploadsApi.startedFolder, isNull);
+    expect(platform.clearCalls, greaterThanOrEqualTo(1));
+    expect(find.text('Upload cancelled'), findsOneWidget);
   });
 }

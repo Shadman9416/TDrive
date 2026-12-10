@@ -364,7 +364,9 @@ class UploadProgressBanner extends StatelessWidget {
 
     final subtitle = switch (upload.phase) {
       UploadPhase.running =>
-        upload.total > 0
+        upload.isPreparing
+            ? 'Preparing files… · Screen kept awake'
+            : upload.total > 0
             ? '${upload.done}/${upload.total} · Screen kept awake'
             : 'Preparing upload · Screen kept awake',
       UploadPhase.done =>
