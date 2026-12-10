@@ -80,20 +80,21 @@ type uploadFolderRequest struct {
 }
 
 type uploadJob struct {
-	id          string
-	kind        string
-	title       string
-	channelID   int64
-	state       string
-	total       int
-	done        int
-	baseSkipped int
-	skipped     int
-	failed      int
-	currentName string
-	errMsg      string
-	cancel      context.CancelFunc
-	doneCh      chan struct{}
+	id               string
+	kind             string
+	title            string
+	channelID        int64
+	state            string
+	total            int
+	done             int
+	baseSkipped      int
+	conflictsSkipped int
+	skipped          int
+	failed           int
+	currentName      string
+	errMsg           string
+	cancel           context.CancelFunc
+	doneCh           chan struct{}
 }
 
 // UploadManager coordinates at most one active upload job at a time and retains
@@ -302,7 +303,10 @@ func (m *UploadManager) runFolder(ctx context.Context, s UploadService, job *upl
 		job.errMsg = humanUploadError(err)
 	default:
 		job.state = "done"
-		job.done = job.total
+		expectedDone := max(0, job.total-job.failed-job.conflictsSkipped)
+		if job.done < expectedDone && job.failed == 0 && job.conflictsSkipped == 0 {
+			job.done = expectedDone
+		}
 	}
 	m.recordFinishedLocked(job.id)
 }
@@ -362,6 +366,7 @@ func (m *UploadManager) HandleEvent(name string, args ...any) {
 			job.failed = failed
 		}
 		if conflictsSkipped, ok := intFromAny(payload["conflictsSkipped"]); ok {
+			job.conflictsSkipped = conflictsSkipped
 			job.skipped = job.baseSkipped + conflictsSkipped
 		}
 		if active, ok := payload["active"].([]map[string]any); ok && len(active) > 0 {
@@ -411,9 +416,6 @@ func (m *UploadManager) Cancel(id string) error {
 	if job.state == "running" {
 		job.state = "cancelled"
 		job.errMsg = ""
-		if m.activeID == id {
-			m.activeID = ""
-		}
 	}
 	m.mu.Unlock()
 	if cancel != nil {

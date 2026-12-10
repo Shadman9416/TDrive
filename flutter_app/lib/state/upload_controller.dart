@@ -212,8 +212,11 @@ class UploadUiState {
 }
 
 class UploadController extends Notifier<UploadUiState> {
+  static const int _maxPollFailures = 10;
+
   Timer? _pollTimer;
   int _generation = 0;
+  int _pollFailures = 0;
 
   @override
   UploadUiState build() {
@@ -345,6 +348,7 @@ class UploadController extends Notifier<UploadUiState> {
 
   void _startPolling(String id, int gen) {
     _pollTimer?.cancel();
+    _pollFailures = 0;
     _pollTimer = Timer.periodic(
       const Duration(milliseconds: 500),
       (_) => _pollOnce(id, gen),
@@ -360,6 +364,7 @@ class UploadController extends Notifier<UploadUiState> {
     try {
       final st = await ref.read(uploadsApiProvider).uploadStatus(id);
       if (!ref.mounted || gen != _generation) return;
+      _pollFailures = 0;
       final phase = switch (st.state) {
         UploadState.running => UploadPhase.running,
         UploadState.done => UploadPhase.done,
@@ -389,7 +394,28 @@ class UploadController extends Notifier<UploadUiState> {
         }
       }
     } catch (_) {
-      // Keep polling briefly on transient loopback hiccups.
+      if (!ref.mounted || gen != _generation) return;
+      _pollFailures++;
+      if (_pollFailures >= _maxPollFailures) {
+        _pollTimer?.cancel();
+        _pollTimer = null;
+        final platform = ref.read(mobileUploadPlatformProvider);
+        await platform.setKeepAwake(false);
+        await platform.clearTempFiles();
+        if (!ref.mounted || gen != _generation) return;
+        state = UploadUiState(
+          phase: UploadPhase.failed,
+          jobId: id,
+          title: state.title,
+          destName: state.destName,
+          total: state.total,
+          done: state.done,
+          skipped: state.skipped,
+          failed: state.failed,
+          currentName: state.currentName,
+          error: 'Lost connection to the TDrive engine',
+        );
+      }
     }
   }
 

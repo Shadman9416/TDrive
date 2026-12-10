@@ -37,6 +37,7 @@ class _FakeUploadsApi implements UploadsApi {
   String? startedFolder;
   String? startedConflict;
   String? startedParent;
+  bool failStatus = false;
   int cancelCalls = 0;
 
   @override
@@ -68,7 +69,10 @@ class _FakeUploadsApi implements UploadsApi {
   }
 
   @override
-  Future<UploadStatus> uploadStatus(String id) async => nextStatus;
+  Future<UploadStatus> uploadStatus(String id) async {
+    if (failStatus) throw const BridgeException('network', 'disconnected');
+    return nextStatus;
+  }
 
   @override
   Future<void> cancelUpload(String id) async {
@@ -416,5 +420,30 @@ void main() {
     expect(uploadsApi.startedFolder, isNull);
     expect(platform.clearCalls, greaterThanOrEqualTo(1));
     expect(find.text('Upload cancelled'), findsWidgets);
+  });
+
+  test('UploadController fails cleanly after repeated status poll errors', () async {
+    final uploadsApi = _FakeUploadsApi()..failStatus = true;
+    final platform = _FakePlatform();
+    final container = ProviderContainer(
+      overrides: [
+        uploadsApiProvider.overrideWithValue(uploadsApi),
+        mobileUploadPlatformProvider.overrideWithValue(platform),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container
+        .read(uploadControllerProvider.notifier)
+        .startFiles(const ['/tmp/a.pdf'], parentId: '', destName: 'All files');
+
+    // Pump enough 500ms poll ticks to exceed the 10-failure limit.
+    await Future<void>.delayed(const Duration(milliseconds: 5200));
+
+    final st = container.read(uploadControllerProvider);
+    expect(st.phase, UploadPhase.failed);
+    expect(st.error, 'Lost connection to the TDrive engine');
+    expect(platform.keepAwakeCalls.last, isFalse);
+    expect(platform.clearCalls, greaterThanOrEqualTo(1));
   });
 }

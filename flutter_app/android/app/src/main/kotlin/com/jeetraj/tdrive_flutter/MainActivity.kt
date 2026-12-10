@@ -13,7 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -37,7 +37,7 @@ class MainActivity : FlutterActivity() {
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val stagingCancelled = AtomicBoolean(false)
+    private val stagingGeneration = AtomicLong(0L)
     private var pendingPickResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -65,7 +65,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "cancelStaging" -> {
-                        stagingCancelled.set(true)
+                        stagingGeneration.incrementAndGet()
                         result.success(null)
                     }
                     "clearStagedFolders" -> {
@@ -230,12 +230,13 @@ class MainActivity : FlutterActivity() {
         expectedBytes: Long,
         result: MethodChannel.Result,
     ) {
-        stagingCancelled.set(false)
+        val myGen = stagingGeneration.incrementAndGet()
         ioExecutor.execute {
             val stageBase = File(cacheDir, STAGE_DIR_NAME)
             stageBase.deleteRecursively()
             val runDir = File(stageBase, System.currentTimeMillis().toString())
             try {
+                if (stagingGeneration.get() != myGen) throw CancelledException()
                 if (expectedBytes > 0L) {
                     val stat = StatFs(cacheDir.absolutePath)
                     if (stat.availableBytes < expectedBytes + FREE_SPACE_HEADROOM_BYTES) {
@@ -264,7 +265,7 @@ class MainActivity : FlutterActivity() {
                 val buffer = ByteArray(COPY_BUFFER_BYTES)
 
                 fun copyTree(parentDocId: String, destDir: File) {
-                    if (stagingCancelled.get()) throw CancelledException()
+                    if (stagingGeneration.get() != myGen) throw CancelledException()
                     val childrenUri =
                         DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
                     val projection = arrayOf(
@@ -282,7 +283,7 @@ class MainActivity : FlutterActivity() {
                         val flagsCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
 
                         while (c.moveToNext()) {
-                            if (stagingCancelled.get()) throw CancelledException()
+                            if (stagingGeneration.get() != myGen) throw CancelledException()
                             val docId = if (idCol >= 0) c.getString(idCol) else null
                             val rawName = if (nameCol >= 0) c.getString(nameCol) else null
                             val mime = if (mimeCol >= 0) c.getString(mimeCol) else ""
@@ -310,7 +311,7 @@ class MainActivity : FlutterActivity() {
                                 contentResolver.openInputStream(docUri)?.use { input ->
                                     FileOutputStream(target).use { output ->
                                         while (true) {
-                                            if (stagingCancelled.get()) throw CancelledException()
+                                            if (stagingGeneration.get() != myGen) throw CancelledException()
                                             val n = input.read(buffer)
                                             if (n <= 0) break
                                             output.write(buffer, 0, n)
@@ -327,7 +328,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 copyTree(rootDocId, stagedRoot)
-                if (stagingCancelled.get()) throw CancelledException()
+                if (stagingGeneration.get() != myGen) throw CancelledException()
                 mainHandler.post { result.success(stagedRoot.absolutePath) }
             } catch (_: CancelledException) {
                 runDir.deleteRecursively()
@@ -389,7 +390,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        stagingCancelled.set(true)
+        stagingGeneration.incrementAndGet()
         ioExecutor.shutdownNow()
         super.onDestroy()
     }

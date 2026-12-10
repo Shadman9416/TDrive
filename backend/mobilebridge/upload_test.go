@@ -227,5 +227,8 @@ func TestUploadFolderLiveProgressEvents(t *testing.T) {
 	}
 
 	close(block)
-	waitForUploadState(t, h, start.ID, "done")
+	final := waitForUploadState(t, h, start.ID, "done")
+	if final.Done != 2 || final.Failed != 1 || final.Skipped != 2 {
+		t.Fatalf("final status overwrote counts: %+v", final)
+	}
 }
