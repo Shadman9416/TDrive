@@ -406,7 +406,7 @@ void main() {
 
     expect(find.text('Preparing files… · Screen kept awake'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Cancel upload'));
+    await tester.tap(find.text('Cancel'));
     await tester.pump();
 
     stageCompleter.complete('/data/cache/tdrive_folder_stage/1/88060');
