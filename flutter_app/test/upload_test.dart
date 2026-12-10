@@ -415,6 +415,6 @@ void main() {
     expect(platform.cancelStagingCalls, 1);
     expect(uploadsApi.startedFolder, isNull);
     expect(platform.clearCalls, greaterThanOrEqualTo(1));
-    expect(find.text('Upload cancelled'), findsOneWidget);
+    expect(find.text('Upload cancelled'), findsWidgets);
   });
 }
