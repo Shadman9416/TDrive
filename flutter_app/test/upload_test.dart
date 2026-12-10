@@ -402,11 +402,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start upload'));
     await tester.pump();
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Preparing files… · Screen kept awake'), findsOneWidget);
 
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
     await tester.pump();
 
     stageCompleter.complete('/data/cache/tdrive_folder_stage/1/88060');
