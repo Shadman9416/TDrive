@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_OPEN_TREE = 4109
         private const val STAGE_DIR_NAME = "tdrive_folder_stage"
         private const val MAX_IMPORT_ITEMS = 10_000
+        private const val MAX_FILE_BYTES = 40L * 1024 * 1024 * 1024
         private const val MAX_ERROR_DETAILS = 20
         private const val COPY_BUFFER_BYTES = 64 * 1024
         private const val FREE_SPACE_HEADROOM_BYTES = 64L * 1024 * 1024
@@ -119,6 +120,7 @@ class MainActivity : FlutterActivity() {
                 var files = 0
                 var folders = 0
                 var totalBytes = 0L
+                var oversize = 0
                 var empty = 0
                 var ignored = 0
                 var limitExceeded = false
@@ -156,7 +158,8 @@ class MainActivity : FlutterActivity() {
                                 val docId = if (idCol >= 0) c.getString(idCol) else null
                                 val name = if (nameCol >= 0) c.getString(nameCol) else null
                                 val mime = if (mimeCol >= 0) c.getString(mimeCol) else ""
-                                val size = if (sizeCol >= 0 && !c.isNull(sizeCol)) c.getLong(sizeCol) else 0L
+                                val sizeKnown = sizeCol >= 0 && !c.isNull(sizeCol)
+                                val size = if (sizeKnown) c.getLong(sizeCol) else -1L
                                 val flags = if (flagsCol >= 0 && !c.isNull(flagsCol)) c.getInt(flagsCol) else 0
 
                                 if (docId.isNullOrEmpty() || name.isNullOrEmpty()) continue
@@ -174,12 +177,18 @@ class MainActivity : FlutterActivity() {
                                     }
                                     walk(docId, name)
                                 } else {
-                                    if (size <= 0L) {
+                                    if (sizeKnown && size == 0L) {
                                         empty++
                                         continue
                                     }
+                                    if (sizeKnown && size > MAX_FILE_BYTES) {
+                                        oversize++
+                                        continue
+                                    }
                                     files++
-                                    totalBytes += size
+                                    if (sizeKnown && size > 0L) {
+                                        totalBytes += size
+                                    }
                                     if (files + folders > MAX_IMPORT_ITEMS) {
                                         limitExceeded = true
                                         break
@@ -199,7 +208,7 @@ class MainActivity : FlutterActivity() {
                     "files" to files,
                     "folders" to folders,
                     "bytes" to totalBytes,
-                    "oversize" to 0,
+                    "oversize" to oversize,
                     "empty" to empty,
                     "ignored" to ignored,
                     "limit_exceeded" to limitExceeded,
@@ -224,6 +233,7 @@ class MainActivity : FlutterActivity() {
         stagingCancelled.set(false)
         ioExecutor.execute {
             val stageBase = File(cacheDir, STAGE_DIR_NAME)
+            stageBase.deleteRecursively()
             val runDir = File(stageBase, System.currentTimeMillis().toString())
             try {
                 if (expectedBytes > 0L) {
@@ -276,7 +286,8 @@ class MainActivity : FlutterActivity() {
                             val docId = if (idCol >= 0) c.getString(idCol) else null
                             val rawName = if (nameCol >= 0) c.getString(nameCol) else null
                             val mime = if (mimeCol >= 0) c.getString(mimeCol) else ""
-                            val size = if (sizeCol >= 0 && !c.isNull(sizeCol)) c.getLong(sizeCol) else 0L
+                            val sizeKnown = sizeCol >= 0 && !c.isNull(sizeCol)
+                            val size = if (sizeKnown) c.getLong(sizeCol) else -1L
                             val flags = if (flagsCol >= 0 && !c.isNull(flagsCol)) c.getInt(flagsCol) else 0
 
                             if (docId.isNullOrEmpty() || rawName.isNullOrEmpty()) continue
@@ -293,8 +304,9 @@ class MainActivity : FlutterActivity() {
                                 target.mkdirs()
                                 copyTree(docId, target)
                             } else {
-                                if (size <= 0L) continue
+                                if (sizeKnown && (size == 0L || size > MAX_FILE_BYTES)) continue
                                 val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                                var written = 0L
                                 contentResolver.openInputStream(docUri)?.use { input ->
                                     FileOutputStream(target).use { output ->
                                         while (true) {
@@ -302,8 +314,12 @@ class MainActivity : FlutterActivity() {
                                             val n = input.read(buffer)
                                             if (n <= 0) break
                                             output.write(buffer, 0, n)
+                                            written += n
                                         }
                                     }
+                                }
+                                if (written == 0L && target.exists()) {
+                                    target.delete()
                                 }
                             }
                         }
